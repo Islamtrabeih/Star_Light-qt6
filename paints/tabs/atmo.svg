@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="256.0px"
+   height="256.0px"
+   viewBox="0 0 256.0 256.0"
+   version="1.1"
+   id="SVGRoot"
+   sodipodi:docname="atmo.svg"
+   inkscape:version="1.2 (dc2aedaf03, 2022-05-15)"
+   inkscape:export-filename="atmo.png"
+   inkscape:export-xdpi="96"
+   inkscape:export-ydpi="96"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview829"
+     pagecolor="#505050"
+     bordercolor="#eeeeee"
+     borderopacity="1"
+     inkscape:pageshadow="0"
+     inkscape:pageopacity="0"
+     inkscape:pagecheckerboard="0"
+     inkscape:document-units="px"
+     showgrid="true"
+     inkscape:zoom="2.8284271"
+     inkscape:cx="74.599766"
+     inkscape:cy="140.71425"
+     inkscape:window-width="1366"
+     inkscape:window-height="702"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1"
+     inkscape:showpageshadow="2"
+     inkscape:deskcolor="#505050">
+    <inkscape:grid
+       type="xygrid"
+       id="grid892" />
+  </sodipodi:namedview>
+  <defs
+     id="defs824">
+    <inkscape:path-effect
+       effect="fillet_chamfer"
+       id="path-effect1540"
+       is_visible="true"
+       lpeversion="1"
+       satellites_param="F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1"
+       unit="px"
+       method="auto"
+       mode="F"
+       radius="1"
+       chamfer_steps="1"
+       flexible="false"
+       use_knot_distance="true"
+       apply_no_radius="true"
+       apply_with_radius="true"
+       only_selected="false"
+       hide_knots="false"
+       nodesatellites_param="F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1" />
+    <inkscape:path-effect
+       effect="fillet_chamfer"
+       id="path-effect1538"
+       is_visible="true"
+       lpeversion="1"
+       satellites_param="F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1"
+       unit="px"
+       method="auto"
+       mode="F"
+       radius="1"
+       chamfer_steps="1"
+       flexible="false"
+       use_knot_distance="true"
+       apply_no_radius="true"
+       apply_with_radius="true"
+       only_selected="false"
+       hide_knots="false"
+       nodesatellites_param="F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1 @ F,0,0,1,0,1,0,1" />
+    <marker
+       style="overflow:visible"
+       id="Arrow1Lstart"
+       refX="0.0"
+       refY="0.0"
+       orient="auto"
+       inkscape:stockid="Arrow1Lstart"
+       inkscape:isstock="true">
+      <path
+         transform="scale(0.8) translate(12.5,0)"
+         style="fill-rule:evenodd;fill:context-stroke;stroke:context-stroke;stroke-width:1.0pt"
+         d="M 0.0,0.0 L 5.0,-5.0 L -12.5,0.0 L 5.0,5.0 L 0.0,0.0 z "
+         id="path7567" />
+    </marker>
+    <filter
+       inkscape:collect="always"
+       style="color-interpolation-filters:sRGB"
+       id="filter5723"
+       x="-0.16066397"
+       y="-0.16066273"
+       width="1.3213279"
+       height="1.3213255">
+      <feGaussianBlur
+         inkscape:collect="always"
+         stdDeviation="10.476247"
+         id="feGaussianBlur5725" />
+    </filter>
+    <filter
+       style="color-interpolation-filters:sRGB;"
+       inkscape:label="Drop Shadow"
+       id="filter6856"
+       x="-0.046008072"
+       y="-0.046007717"
+       width="1.1303562"
+       height="1.1303552">
+      <feFlood
+         flood-opacity="0.498039"
+         flood-color="rgb(0,0,0)"
+         result="flood"
+         id="feFlood6846" />
+      <feComposite
+         in="flood"
+         in2="SourceGraphic"
+         operator="in"
+         result="composite1"
+         id="feComposite6848" />
+      <feGaussianBlur
+         in="composite1"
+         stdDeviation="3"
+         result="blur"
+         id="feGaussianBlur6850" />
+      <feOffset
+         dx="6"
+         dy="6"
+         result="offset"
+         id="feOffset6852" />
+      <feComposite
+         in="SourceGraphic"
+         in2="offset"
+         operator="over"
+         result="composite2"
+         id="feComposite6854" />
+    </filter>
+  </defs>
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <circle
+       style="fill:#2d908e;fill-opacity:0.302526;stroke:none;stroke-width:2.01228;stroke-miterlimit:4;stroke-dasharray:none"
+       id="path3200-6"
+       cx="128.2459"
+       cy="128.2459"
+       r="97.912544" />
+    <circle
+       style="fill:#2d908e;fill-opacity:0.302526;stroke:none;stroke-width:2.44442;stroke-miterlimit:4;stroke-dasharray:none"
+       id="path3200-6-8"
+       cx="127.56477"
+       cy="127.56477"
+       r="118.93899" />
+    <path
+       id="path3200"
+       style="fill:#d7235e;fill-opacity:1;stroke:none;stroke-width:1.60816;stroke-miterlimit:4;stroke-dasharray:none;filter:url(#filter6856)"
+       d="M 127.62541,50 A 78.24895,78.24895 0 0 0 95.176542,57.329726 78.24895,78.24895 0 0 0 57.329726,161.31525 78.24895,78.24895 0 0 0 161.31525,199.16206 78.24895,78.24895 0 0 0 199.16206,95.176542 78.24895,78.24895 0 0 0 127.62541,50 Z" />
+    <path
+       id="path3200-7"
+       style="mix-blend-mode:normal;fill:#ce962c;fill-opacity:1;stroke:none;stroke-width:1.60816;stroke-miterlimit:4;stroke-dasharray:none;filter:url(#filter5723);opacity:1"
+       d="M 127.43292,50.829459 A 78.24895,78.24895 0 0 0 94.984057,58.159185 78.24895,78.24895 0 0 0 57.137241,162.14471 78.24895,78.24895 0 0 0 161.12277,199.99152 78.24895,78.24895 0 0 0 198.96958,96.006001 78.24895,78.24895 0 0 0 127.43292,50.829459 Z"
+       transform="matrix(0.84519641,0,0,0.84519641,19.823128,19.981235)" />
+    <path
+       style="fill:none;stroke:#a2d50c;stroke-width:1.765;stroke-linecap:round;stroke-linejoin:miter;stroke-opacity:1;paint-order:markers fill stroke;fill-opacity:1;stroke-miterlimit:4.0999999;stroke-dasharray:21.18,21.18;stroke-dashoffset:0"
+       d="m 39.042091,85.991461 c 0,0 -7.824895,-6.259916 -1.564979,-9.389874 7.537937,-3.768969 54.774265,-7.824895 109.548528,31.299583 54.77427,39.12447 68.85908,70.42405 70.42406,78.24895 1.56498,7.82489 -10.95486,1.56498 -10.95486,1.56498"
+       id="path6239"
+       sodipodi:nodetypes="csczc" />
+    <circle
+       style="opacity:1;fill:#f7e8ed;fill-opacity:0.995763;stroke:#000000;stroke-width:0.365;stroke-opacity:1;stroke-miterlimit:4;stroke-dasharray:2.92, 0.365;stroke-linejoin:round;stroke-dashoffset:0;stroke-linecap:round;paint-order:normal"
+       id="path1484"
+       cx="103.20623"
+       cy="84.426483"
+       r="3.9124475" />
+    <path
+       style="opacity:1;fill:#8ca5c1;fill-opacity:0.995921;stroke:#000000;stroke-width:0.365;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:2.92, 0.365;stroke-dashoffset:0;stroke-opacity:1;paint-order:normal"
+       id="rect2401"
+       width="4.6949372"
+       height="10.954853"
+       x="127.04765"
+       y="16.622679"
+       transform="rotate(25)"
+       inkscape:path-effect="#path-effect1538"
+       d="m 128.04765,16.622679 h 2.69494 a 1,1 45 0 1 1,1 v 8.954853 a 1,1 135 0 1 -1,1 h -2.69494 a 1,1 45 0 1 -1,-1 v -8.954853 a 1,1 135 0 1 1,-1 z"
+       sodipodi:type="rect" />
+    <path
+       style="fill:#8ca5c1;fill-opacity:0.995921;stroke:#000000;stroke-width:0.365;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:2.92, 0.365;stroke-dashoffset:0;stroke-opacity:1;paint-order:normal"
+       id="rect2401-6"
+       width="4.6949372"
+       height="10.954853"
+       x="126.47758"
+       y="38.203651"
+       transform="rotate(25)"
+       inkscape:path-effect="#path-effect1540"
+       d="m 127.47758,38.203651 h 2.69493 a 1,1 45 0 1 1,1 v 8.954853 a 1,1 135 0 1 -1,1 h -2.69493 a 1,1 45 0 1 -1,-1 v -8.954853 a 1,1 135 0 1 1,-1 z"
+       sodipodi:type="rect" />
+  </g>
+</svg>

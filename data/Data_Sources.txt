@@ -1,0 +1,33 @@
+https://lasp.colorado.edu/lisird/latis/dap/cls_radio_flux_f107.csv?time,absolute_f107&time>=1996-01-01T00:00:00Z&time<=2024-07-27T23:59:59Z&formatTime(yyyy/mm/dd)
+
+https://lasp.colorado.edu/lisird/latis/dap/cls_radio_flux_f107.csv?time,absolute_f107&formatTime(yyyy/MM/dd)
+
+https://lasp.colorado.edu/lisird/latis/dap/nrl2_tsi_P1M.csv?time,irradiance&formatTime(yyyy/MM/dd)
+
+https://figshare.com/articles/dataset/Coronal_mass_ejection_in_situ_data_for_creating_catalogs_and_statistics_MESSENGER_VEX_Wind_STEREO-A_B_MAVEN_PSP_2007-2019/11973693
+https://soho.nascom.nasa.gov/data/archive.html
+https://cdaw.gsfc.nasa.gov/CME_list/UNIVERSAL_ver2/text_ver/univ_all.txt
+https://cdaw.gsfc.nasa.gov/CME_list/
+https://helioforecast.space/now
+https://xrt.cfa.harvard.edu/flare_catalog/all.html
+http://www.ioffe.ru/LEA/kwsun/data/index.html
+http://cesar.kso.ac.at/
+http://cesar.kso.ac.at/database/swpc_flares_query.php
+https://celestrak.org/SpaceData/SpaceWx-format.php
+https://ssa.esac.esa.int/ssa/#/pages/search
+
+# curl
+
+curl "https://lasp.colorado.edu/lisird/latis/dap/cls_radio_flux_f107.csv?time,absolute_f107&formatTime(yyyy/MM/dd)" > cls_radio_flux_f107.csv
+
+curl "https://lasp.colorado.edu/lisird/latis/dap/international_sunspot_number_P1M.csv?time,ssn&formatTime(yyyy/MM/dd)" > international_sunspot_number_P1M.csv
+
+curl "https://lasp.colorado.edu/lisird/latis/dap/nrl2_tsi_P1M.csv?time,irradiance&formatTime(yyyy/MM/dd)" > nrl2_tsi_P1M.csv
+
+# wget
+
+wget -O cls_radio_flux_f107.csv "https://lasp.colorado.edu/lisird/latis/dap/cls_radio_flux_f107.csv?time,absolute_f107&formatTime(yyyy/MM/dd)"
+
+wget -O international_sunspot_number_P1M.csv "https://lasp.colorado.edu/lisird/latis/dap/international_sunspot_number_P1M.csv?time,ssn&formatTime(yyyy/MM/dd)"
+
+wget -O nrl2_tsi_P1M.csv "https://lasp.colorado.edu/lisird/latis/dap/nrl2_tsi_P1M.csv?time,irradiance&formatTime(yyyy/MM/dd)"

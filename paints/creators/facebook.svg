@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   version="1.1"
+   id="svg2"
+   width="699"
+   height="699"
+   viewBox="0 0 699 699"
+   sodipodi:docname="facebook.svg"
+   inkscape:version="1.1.2 (0a00cf5339, 2022-02-04, custom)"
+   inkscape:export-filename="/run/media/islam/2bd13512-97e4-4f9e-b37b-fd2b0ce1a028/Project/icons/creators/facebook.png"
+   inkscape:export-xdpi="256"
+   inkscape:export-ydpi="256"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs6">
+    <linearGradient
+       inkscape:collect="always"
+       id="linearGradient1195">
+      <stop
+         style="stop-color:#ecadec;stop-opacity:1"
+         offset="0"
+         id="stop1191" />
+      <stop
+         style="stop-color:#86bbf3;stop-opacity:1"
+         offset="1"
+         id="stop1193" />
+    </linearGradient>
+    <inkscape:path-effect
+       effect="fillet_chamfer"
+       id="path-effect19736"
+       is_visible="true"
+       lpeversion="1"
+       satellites_param="F,0,0,1,0,80.432806,0,1 @ F,0,0,1,0,14.809946,0,1 @ F,0,0,1,0,33,0,1 @ F,0,0,1,0,28.172296,0,1 @ F,0,0,1,0,20.74764,0,1 @ F,0,0,1,0,33,0,1 @ F,0,0,1,0,33,0,1 @ F,0,0,1,0,17.962996,0,1 @ F,0,0,1,0,33,0,1 @ F,0,0,1,0,33,0,1 @ F,0,0,1,0,20.152685,0,1 @ F,0,0,1,0,33,0,1 @ F,0,0,1,0,33,0,1 @ F,0,0,1,0,33,0,1"
+       unit="px"
+       method="auto"
+       mode="F"
+       radius="33"
+       chamfer_steps="1"
+       flexible="false"
+       use_knot_distance="true"
+       apply_no_radius="true"
+       apply_with_radius="true"
+       only_selected="false"
+       hide_knots="false" />
+    <inkscape:path-effect
+       effect="fillet_chamfer"
+       id="path-effect17705"
+       is_visible="true"
+       lpeversion="1"
+       satellites_param="F,0,0,1,0,17,0,1 @ F,0,0,1,0,17,0,1 @ F,0,0,1,0,17,0,1 @ F,0,0,1,0,17,0,1"
+       unit="px"
+       method="auto"
+       mode="F"
+       radius="17"
+       chamfer_steps="1"
+       flexible="false"
+       use_knot_distance="true"
+       apply_no_radius="true"
+       apply_with_radius="true"
+       only_selected="false"
+       hide_knots="false" />
+    <inkscape:path-effect
+       effect="fillet_chamfer"
+       id="path-effect13541"
+       is_visible="true"
+       lpeversion="1"
+       satellites_param="F,0,0,1,0,13,0,1 @ F,0,0,1,0,13,0,1 @ F,0,0,1,0,13,0,1 @ F,0,0,1,0,13,0,1 @ F,0,0,1,0,13,0,1 @ F,0,0,1,0,13,0,1 @ F,0,0,1,0,13,0,1 @ F,0,0,1,0,13,0,1 @ F,0,0,1,0,13,0,1 @ F,0,0,1,0,13,0,1"
+       unit="px"
+       method="auto"
+       mode="F"
+       radius="13"
+       chamfer_steps="1"
+       flexible="false"
+       use_knot_distance="true"
+       apply_no_radius="true"
+       apply_with_radius="true"
+       only_selected="false"
+       hide_knots="false" />
+    <inkscape:path-effect
+       effect="fillet_chamfer"
+       id="path-effect1733"
+       is_visible="true"
+       lpeversion="1"
+       satellites_param="F,0,0,1,0,6,0,1 @ F,0,0,1,0,6,0,1 @ F,0,0,1,0,6,0,1 @ F,0,0,1,0,6,0,1 @ F,0,0,1,0,6,0,1 @ F,0,0,1,0,6,0,1"
+       unit="px"
+       method="auto"
+       mode="F"
+       radius="6"
+       chamfer_steps="1"
+       flexible="false"
+       use_knot_distance="true"
+       apply_no_radius="true"
+       apply_with_radius="true"
+       only_selected="false"
+       hide_knots="false" />
+    <inkscape:path-effect
+       effect="fillet_chamfer"
+       id="path-effect1731"
+       is_visible="true"
+       lpeversion="1"
+       satellites_param="F,0,0,1,0,6,0,1 @ F,0,0,1,0,6,0,1 @ F,0,0,1,0,6,0,1 @ F,0,0,1,0,6,0,1"
+       unit="px"
+       method="auto"
+       mode="F"
+       radius="6"
+       chamfer_steps="1"
+       flexible="false"
+       use_knot_distance="true"
+       apply_no_radius="true"
+       apply_with_radius="true"
+       only_selected="false"
+       hide_knots="false" />
+    <linearGradient
+       inkscape:collect="always"
+       id="linearGradient1531">
+      <stop
+         style="stop-color:#ffffff;stop-opacity:0.99848056"
+         offset="0"
+         id="stop1527" />
+      <stop
+         style="stop-color:#fff3f9;stop-opacity:1"
+         offset="1"
+         id="stop1529" />
+    </linearGradient>
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#linearGradient1531"
+       id="linearGradient2184"
+       x1="529.3847"
+       y1="95.434753"
+       x2="158.77014"
+       y2="598.09912"
+       gradientUnits="userSpaceOnUse"
+       gradientTransform="matrix(1.032649,0,0,1.032649,-11.409513,-15.479927)" />
+    <linearGradient
+       inkscape:collect="always"
+       xlink:href="#linearGradient1195"
+       id="linearGradient1197"
+       gradientUnits="userSpaceOnUse"
+       x1="225.97514"
+       y1="354.491"
+       x2="430.72757"
+       y2="350.46664" />
+  </defs>
+  <sodipodi:namedview
+     id="namedview4"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:pageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     showgrid="false"
+     inkscape:zoom="0.75393419"
+     inkscape:cx="268.59108"
+     inkscape:cy="359.44782"
+     inkscape:window-width="1366"
+     inkscape:window-height="703"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="g8" />
+  <g
+     inkscape:groupmode="layer"
+     inkscape:label="Image"
+     id="g8">
+    <circle
+       style="opacity:1;fill:url(#linearGradient2184);fill-opacity:1;stroke:none;stroke-width:1.03265"
+       id="path1859"
+       cx="349.45944"
+       cy="347.61612"
+       r="315.14813"
+       inkscape:export-filename="/run/media/islam/2bd13512-97e4-4f9e-b37b-fd2b0ce1a028/Project/icons/creators/path1859.png"
+       inkscape:export-xdpi="256"
+       inkscape:export-ydpi="256" />
+    <g
+       aria-label="F"
+       id="text2404"
+       style="font-size:466.667px;line-height:1.25;fill:url(#linearGradient1197);fill-opacity:1"
+       transform="matrix(1.151063,0,0,1.2688147,-33.890293,-96.956659)">
+      <path
+         id="path13502"
+         style="font-weight:bold;font-family:'Noto Sans Kannada UI';-inkscape-font-specification:'Noto Sans Kannada UI Bold';fill:url(#linearGradient1197);fill-opacity:1;stroke-width:1.06977"
+         d="m 259.13177,248.64829 v 59.97048 a 14.809946,14.809946 135 0 1 -14.80995,14.80995 h -13.4819 a 33,33 135 0 0 -33,33 27.65833,27.65833 43.925145 0 0 28.1723,27.13463 h 12.37191 a 20.74764,20.74764 45 0 1 20.74764,20.74764 v 99.96388 a 33,33 45 0 0 33,33 30.450666,30.450666 129.97669 0 0 27.66742,-33 V 401.42963 a 17.962996,17.962996 135 0 1 17.963,-17.963 h 59.96538 a 33,33 135 0 0 33,-33 30.306238,30.306238 39.649901 0 0 -33,-27.34842 h -57.7757 a 20.152685,20.152685 45 0 1 -20.15268,-20.15269 v -42.97788 a 33,33 135 0 1 33,-33 h 89.39984 a 33,33 135 0 0 33,-33 30.087878,30.087878 39.401978 0 0 -32.99912,-27.10769 l -102.63747,0.74877 a 81.021726,81.021726 134.79101 0 0 -80.43067,81.01957 z"
+         inkscape:path-effect="#path-effect19736"
+         inkscape:original-d="m 259.13177,168.21548 v 155.21324 h -61.29185 v 60.13463 h 61.29185 v 153.71152 h 60.66742 V 383.46663 H 430.72757 V 323.11821 H 319.79919 v -96.13057 h 155.39984 v -60.34843 z"
+         inkscape:label="path13502"
+         clip-path="none"
+         sodipodi:nodetypes="ccccccccccccccc" />
+    </g>
+  </g>
+</svg>
