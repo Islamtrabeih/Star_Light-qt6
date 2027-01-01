@@ -51,7 +51,9 @@ Computes upper-atmosphere composition from **100 km to 1000 km** via the embedde
 ![Atmosphere Tab — Annotated UI Walkthrough](../paints/manual/fig1_atmosphere.png)
 *Figure 1 — Atmosphere Tab annotated walkthrough (arrows 1–8 highlight every control, forecast curve, overview range slider, and recommendation zone).*
 
-- **Properties:** Density (`g/cm³`), Temperature (`K`), Atomic Oxygen (`O`), Molecular Oxygen (`O₂`), Atomic Nitrogen (`N`), Molecular Nitrogen (`N₂`), Helium (`He`), Hydrogen (`H`), and Argon (`Ar`).
+- **Properties:** Density (`g/cm³`), Temperature (`K`), Atomic Oxygen (`O`), Molecular Oxygen (`O₂`), Atomic Nitrogen (`N`), Molecular Nitrogen (`N₂`), Helium (`He`), Hydrogen (`H`), and Argon (`Ar`) with selectable **Local Solar Time (LST)** and **Vertical Altitude Profiles (`Alt Profile`, 100–1000 km)** showing Day/Night diurnal bulge, scale height $H$, and mean molecular mass $\bar{M}$.
+- **Forecast Confidence & Validation:** All forecasts display translucent **95% prediction interval bands** alongside holdout **RMSE, MAE, MAPE, and $R^2$** metrics.
+- **Satellite Recommendations:** Physically exact species mass density vs. RAM mass flux, 1-year integrated RAM Atomic Oxygen fluence, and estimated Kapton erosion (`µm/yr`).
 - **Original vs. Manual CSV:** Select `Manual` to load any CSV file (Column 1 = Date, Column 2+ = Value), configure Seasonality & Steps, and run **Decompose** or **Correlation (ACF / PACF)**.
 - **Forecasting Methods (Edit → Preferences):**
   - `T.S.E` — 3-stage vectorized pure-NumPy Holt-Winters optimizer (full vectorized grid + local zoom + scale-invariant Nelder-Mead).
@@ -85,10 +87,11 @@ Forecasts space-weather indices driving thermospheric heating, orbital drag, and
 - **Lifetime / Perturbations:**
   - **Drag:** Simplified Standard Atmosphere, Simplified Solar Activity (`F10.7` / `Ap`), or Detailed RK4 numerical decay.
   - **Oblateness (Zonal Harmonics):** Select `J2 Only`, `J2 + J3`, `J2 + J3 + J4`, or `Full J2–J6` (WGS-84 / EGM96) to compute analytical secular rates (`dΩ/dt`, `dω/dt`, Sun-Synchronous & Critical Inclination flags, J3 eccentricity oscillation) and a linked 4-panel RK4 evolution chart (Altitude/SMA, Eccentricity, RAAN, Argument of Perigee).
-  - **Drag + Oblateness:** Simultaneous RK4 propagation combining atmospheric drag and Earth zonal harmonics to evaluate coupled altitude decay and orbital plane precession.
+  - **Drag + Oblateness & Full Force Model:** Adaptive Dormand–Prince **RK4(5)** propagation over the **WGS-84 ellipsoid**, coupling dynamic **NRLMSISE-00** atmospheric drag (`F10.7`, `Ap`, LST), **J2–J6** zonal harmonics, **Solar Radiation Pressure (SRP)** with conical Earth umbra/penumbra shadow, and **Sun/Moon 3rd-body** gravity.
 - **Maneuver Planner:**
-  - **Hohmann Transfer**, **Bi-Elliptic Transfer**, **Plane Change** (pure inclination or combined Hohmann + apogee inclination burn), and **Phasing Rendezvous**.
+  - **Hohmann Transfer**, **Bi-Elliptic Transfer**, **Plane Change** (pure & combined), **Phasing Rendezvous**, universal-variable **Lambert Transfer**, and Edelbaum **Low-Thrust Spiral** (electric propulsion).
   - Reports individual burn `Δv`, total `Δv`, transfer duration, Tsiolkovsky propellant mass (`Isp`), and 2D orbit geometry with burn markers.
+- **Mission Digital Twin:** End-to-end coupled **Solar (`F10.7`/`Ap`) → NRLMSISE-00 Thermosphere & AO Fluence → Full-Force RK4(5) Orbit → Annual Station-Keeping `Δv` & Propellant Budget** mode inside the Orbit tab.
 - **Satellite Class Recommendations:** Choosing a class in **Recommendations & Orbital Details** automatically fills representative `Mass` and `Area` values and outputs regime classification (`VLEO/LEO/MEO/GEO/HEO`), ballistic coefficient, natural lifetime estimate, live J2 secular drift, propulsion class, and debris-shell safety guidance.
 
 ---
@@ -98,9 +101,9 @@ Forecasts space-weather indices driving thermospheric heating, orbital drag, and
 ![Live Satellite Tab — Annotated Real-Time 1x TLE Tracker](../paints/manual/fig3_live_satellite.png)
 *Figure 3 — Live Satellite Tab annotated walkthrough tracking ISS (ZARYA) in real time with solar terminator, visibility footprint, UTC telemetry, and live Altitude & Speed graphs.*
 
-- Propagates NORAD **Two-Line Elements (TLE)** at exact `1x` real-time orbital speed synced to UTC with J2 secular perturbations and IAU-1982 GMST Earth rotation.
-- Includes built-in presets (`ISS`, `Hubble`, `NOAA-19`, `Sentinel-2A`, `GPS`, `Molniya`, `GEO`) plus custom 2-line TLE entry (**Track TLE**).
-- Switch seamlessly between **2D Earth Map** (with solar terminator & visibility footprint) and **3D Textured Globe** (with **Lock Globe** tracking), and capture snapshots via **Save Live PNG**.
+- Propagates NORAD **Two-Line Elements (TLE)** with **SGP4-enhanced** Brouwer elements, $B^*$ drag, J2/J4 secular rates, short-period J2 corrections, WGS-84 geodetic coordinates, and IAU-1982 GMST Earth rotation at exact `1x` real-time orbital speed.
+- Includes built-in presets (`ISS`, `Hubble`, `NOAA-19`, `Sentinel-2A`, `GPS`, `Molniya`, `GEO`), custom 2-line TLE entry, and one-click **Fetch CelesTrak** live TLE refresh.
+- Switch seamlessly between **2D Earth Map** (with solar terminator & visibility footprint), **3D Textured Globe** (with **Lock Globe**), and **Pass Skyplot** (24-hour Observer Az/El polar pass chart with AOS/TCA/LOS & UHF Doppler shift).
 
 ---
 
@@ -109,9 +112,10 @@ Forecasts space-weather indices driving thermospheric heating, orbital drag, and
 ![Image Processing Tab — Annotated Interstellar Extinction & Histogram](../paints/manual/fig4_image_processing.png)
 *Figure 4 — Image Processing Tab annotated walkthrough performing Interstellar Extinction photometry across equal-width Region 1 and Region 2 nebula crops with overlaid luminance histograms.*
 
-- **Interstellar Extinction:** Crop a dusty nebula interior (Region 1) and clean background sky (Region 2) to calculate transmission ratio, optical depth (`τ`), extinction (`A_λ` mag), SNR, and overlaid luminance histograms.
-- **Stellar Parallax:** Compare two 6-month baseline frames with a user-defined plate scale (`arcsec/px`) to derive centroid shift, parallax angle, and distance in parsecs and light-years.
-- **Supernova Photometry:** Compare pre-outburst and outburst frames (with optional sky reference) to compute flux ratio and magnitude difference (`Δm`).
+- **Scientific Formats & Linearization:** Supports pure-NumPy **FITS (`.fits`/`.fit`)** images (asinh ZScale display stretch + exact linear ADU counts) and applies IEC **sRGB-to-Linear** decoding for PNG/JPG photometry.
+- **Interstellar Extinction:** Crop a dusty nebula interior (Region 1) and clean background sky (Region 2) to calculate transmission ratio, optical depth (`τ`), extinction (`A_λ`), SNR, multi-band RGB reddening ($A_R, A_G, A_B$, color excess $E(B-V)$), and overlaid luminance histograms.
+- **Stellar Parallax:** Fits sub-pixel **2D Gaussian PSF** centroids with annular sky subtraction to report centroid shift, seeing **FWHM** (`px` & `arcsec`), parallax angle, and distance in parsecs and light-years.
+- **Supernova Photometry:** Performs **circular aperture + sigma-clipped annular sky** photometry to compute net source flux, formal CCD SNR, FWHM, flux ratio, and magnitude change (`Δm`).
 
 ---
 

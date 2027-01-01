@@ -7,6 +7,7 @@ import os
 import numpy as np
 from PyQt6 import QtCore, QtWidgets
 
+import atmosphere.composition
 import atmosphere.pdf_geni
 import atmosphere.plotter
 import atmosphere.predict
@@ -14,6 +15,7 @@ import atmosphere.recommendation
 import methods.implement
 import methods.load
 import methods.loadcash
+from methods.metrics import compute_forecast_uncertainty
 from methods.notifier import BackgroundTask, notify_task_finished
 from methods.pdf_tools import EmbeddedPdfViewer
 from methods.plot import Plot, mount_graph_in_frame
@@ -122,12 +124,14 @@ class EarthAtmosphere(QtWidgets.QWidget):
         self.atmo_day.setRange(1, 31)
         self.atmo_day.setDisabled(True)
         self.atmo_day.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.atmo_day.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
         self.atmo_date_layout.addWidget(self.atmo_day, 0, 1)
 
         self.atmo_month = QtWidgets.QSpinBox(self)
         self.atmo_month.setSpecialValueText("Months")
         self.atmo_month.setRange(1, 12)
         self.atmo_month.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.atmo_month.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
         self.atmo_date_layout.addWidget(self.atmo_month, 0, 2)
 
         self.atmo_year = QtWidgets.QSpinBox(self)
@@ -135,6 +139,7 @@ class EarthAtmosphere(QtWidgets.QWidget):
         self.atmo_year.setRange(1996, 2035)
         self.atmo_year.setValue(2026)
         self.atmo_year.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.atmo_year.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
         self.atmo_date_layout.addWidget(self.atmo_year, 0, 3)
 
         self.atmo_date_layout.addWidget(QtWidgets.QLabel("Height :", self), 1, 0)
@@ -144,29 +149,54 @@ class EarthAtmosphere(QtWidgets.QWidget):
         self.height.setSingleStep(50)
         self.height.setValue(400)
         self.height.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.height.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
         self.atmo_date_layout.addWidget(self.height, 1, 1)
 
+        prop_row = QtWidgets.QHBoxLayout()
+        prop_row.setContentsMargins(0, 0, 0, 0)
+        prop_row.setSpacing(6)
         self.atmo_prop_txt = QtWidgets.QLabel("Properties :", self)
-        self.atmo_prop_txt.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.atmo_date_layout.addWidget(self.atmo_prop_txt, 1, 2)
-
+        self.atmo_prop_txt.setAlignment(QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter)
+        self.atmo_prop_txt.setSizePolicy(QtWidgets.QSizePolicy.Policy.Fixed, QtWidgets.QSizePolicy.Policy.Fixed)
         self.atmo_prop_ls = QtWidgets.QComboBox(self)
         self.atmo_prop_ls.addItems([
             "Density", "Temperature", "Atomic Oxygen", "Oxygen",
             "Atomic Nitrogen", "Nitrogen", "Helium", "Hydrogen", "Argon",
         ])
-        self.atmo_date_layout.addWidget(self.atmo_prop_ls, 1, 3)
+        self.atmo_prop_ls.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
+        prop_row.addWidget(self.atmo_prop_txt)
+        prop_row.addWidget(self.atmo_prop_ls, stretch=1)
+        self.atmo_date_layout.addLayout(prop_row, 1, 2, 1, 2)
 
+        self.atmo_date_layout.addWidget(QtWidgets.QLabel("Location :", self), 2, 0)
         self.latitude = QtWidgets.QLineEdit(self)
         self.latitude.setPlaceholderText("Latitude (deg, default 0)")
         self.latitude.setClearButtonEnabled(True)
         self.latitude.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.latitude.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
         self.longitude = QtWidgets.QLineEdit(self)
         self.longitude.setPlaceholderText("Longitude (deg, default 0)")
         self.longitude.setClearButtonEnabled(True)
         self.longitude.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.atmo_date_layout.addWidget(self.latitude, 2, 0, 1, 2)
-        self.atmo_date_layout.addWidget(self.longitude, 2, 2, 1, 2)
+        self.longitude.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
+        self.lst_spin = QtWidgets.QDoubleSpinBox(self)
+        self.lst_spin.setRange(0.0, 23.9)
+        self.lst_spin.setDecimals(1)
+        self.lst_spin.setValue(12.0)
+        self.lst_spin.setPrefix("LST: ")
+        self.lst_spin.setSuffix(" h")
+        self.lst_spin.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.lst_spin.setToolTip("Local Solar Time (0–24 h) to capture thermospheric day/night diurnal bulge")
+        self.lst_spin.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
+
+        self.atmo_date_layout.addWidget(self.latitude, 2, 1)
+        self.atmo_date_layout.addWidget(self.longitude, 2, 2)
+        self.atmo_date_layout.addWidget(self.lst_spin, 2, 3)
+
+        self.atmo_date_layout.setColumnStretch(0, 0)
+        self.atmo_date_layout.setColumnStretch(1, 1)
+        self.atmo_date_layout.setColumnStretch(2, 1)
+        self.atmo_date_layout.setColumnStretch(3, 1)
 
         self.atmosphere_layout.addWidget(self.input_data, 0, 2, 1, 2)
 
@@ -263,6 +293,8 @@ class EarthAtmosphere(QtWidgets.QWidget):
         self.atmo_result_butt = QtWidgets.QPushButton("Result")
         self.atmo_decompose = QtWidgets.QPushButton("Decompose")
         self.atmo_correlation = QtWidgets.QPushButton("Correlation")
+        self.atmo_profile = QtWidgets.QPushButton("Alt Profile")
+        self.atmo_profile.setToolTip("Plot NRLMSISE-00 vertical profile (100–1000 km) & Day/Night diurnal bulge")
         self.atmo_plot = QtWidgets.QPushButton("Plot")
         self.atmo_save = QtWidgets.QPushButton("Paper")
         self.atmo_save.setEnabled(False)
@@ -270,6 +302,7 @@ class EarthAtmosphere(QtWidgets.QWidget):
             self.atmo_result_butt,
             self.atmo_decompose,
             self.atmo_correlation,
+            self.atmo_profile,
             self.atmo_plot,
             self.atmo_save,
         ):
@@ -331,6 +364,7 @@ class EarthAtmosphere(QtWidgets.QWidget):
         self.atmo_save.clicked.connect(lambda: self._run_action("paper"))
         self.atmo_decompose.clicked.connect(lambda: self._run_action("decompose"))
         self.atmo_correlation.clicked.connect(lambda: self._run_action("correlation"))
+        self.atmo_profile.clicked.connect(lambda: self._run_action("profile"))
         self.satellite.currentIndexChanged.connect(lambda: self._run_action("satellite"))
 
         self.apply_method_from_config()
@@ -425,6 +459,7 @@ class EarthAtmosphere(QtWidgets.QWidget):
         month_val = int(self.atmo_month.value())
         lat = 0.0 if not self.latitude.text().strip() else float(self.latitude.text())
         lng = 0.0 if not self.longitude.text().strip() else float(self.longitude.text())
+        lst_val = float(self.lst_spin.value())
         seasonal_period = int(self.atmo_seasonality.value())
         path = self.data_pass.text().strip()
         column = int(self.atmo_columns.value())
@@ -432,6 +467,22 @@ class EarthAtmosphere(QtWidgets.QWidget):
         is_orig = self.atmo_source.currentText() == "Original"
 
         try:
+            if action == "profile":
+                prof = atmosphere.composition.compute_altitude_profile(
+                    year_val, month_val, lat=lat, lng=lng, lst_hour=lst_val
+                )
+                self.atmo_result.setText(
+                    f"Vertical Profile 100–1000 km ({year_val}-{month_val:02d}, LST {lst_val:.1f}h)"
+                )
+                self.stext.setText(prof["summary"])
+                widget = Plot.altitude_profile(
+                    prof, out="widget", dark=dark,
+                    title=f"NRLMSISE-00 Vertical Profile ({year_val}-{month_val:02d}, LST {lst_val:.1f}h)",
+                )
+                self.current_graph = mount_graph_in_frame(self.atmo_visio_frame, widget)
+                self.atmo_save.setEnabled(True)
+                return
+
             if not is_orig and action in ("result", "decompose", "correlation"):
                 if not path or not os.path.exists(path):
                     raise FileNotFoundError("Please select a valid CSV data file.")
@@ -439,7 +490,7 @@ class EarthAtmosphere(QtWidgets.QWidget):
 
             if action in ("result", "plot"):
                 method, mkey = self._current_method_params()
-                key = [method, height_val, year_val, month_val, prop, lat, lng, mkey]
+                key = [method, height_val, year_val, month_val, prop, lat, lng, lst_val, mkey]
 
                 def _compute():
                     if is_orig:
@@ -447,7 +498,7 @@ class EarthAtmosphere(QtWidgets.QWidget):
                         if hit:
                             return {"sort": self.Cashed_results[idx][1], "cached": True}
                         resulter = atmosphere.predict.AtmospherePrediction(
-                            height_val, year_val, month_val, prop, lat, lng
+                            height_val, year_val, month_val, prop, lat, lng, lst_hour=lst_val
                         )
                         if method == "T.S.E":
                             sort = resulter.smooth_Prediction(season=144, itr=mkey, report="short")
@@ -487,6 +538,10 @@ class EarthAtmosphere(QtWidgets.QWidget):
                             key,
                         ]
                         self._populate_table(sort["date"], sort["data"], f"{prop} {self.UNITS[prop]}")
+                        if sort.get("f_data"):
+                            unc = compute_forecast_uncertainty(sort["data"], sort["f_data"])
+                            if self.satellite.currentIndex() == 0:
+                                self.stext.setText(unc["summary"])
                         if action == "plot":
                             y_fc = [sort["f_date"], sort["f_data"]] if sort["f_data"] else None
                             self._last_plot_args = {

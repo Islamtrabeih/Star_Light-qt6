@@ -317,3 +317,207 @@ class OrbitalManeuver:
             ],
             "burns": [{"x": r, "y": 0.0, "label": f"dv1/dv2: ±{abs(dv1):.3f} km/s"}],
         }
+
+    @staticmethod
+    def _stumpff(z: float) -> tuple[float, float]:
+        """Stumpff functions C(z) and S(z) for universal-variable Lambert solver."""
+        if z > 1e-6:
+            sz = math.sqrt(z)
+            return (1.0 - math.cos(sz)) / z, (sz - math.sin(sz)) / (sz ** 3)
+        if z < -1e-6:
+            sz = math.sqrt(-z)
+            return (math.cosh(sz) - 1.0) / (-z), (math.sinh(sz) - sz) / (sz ** 3)
+        return 0.5 - z / 24.0, (1.0 / 6.0) - z / 120.0
+
+    @staticmethod
+    def lambert_transfer(
+        r1_km: float,
+        r2_km: float,
+        transfer_angle_deg: float = 120.0,
+        tof_min: float = 90.0,
+        mass_kg: float = 100.0,
+        isp_s: float = 310.0,
+    ) -> dict:
+        """Universal-variable Lambert intercept/rendezvous solver between circular orbits r1 and r2."""
+        r1 = float(r1_km)
+        r2 = float(r2_km)
+        if r1 <= Re or r2 <= Re:
+            raise ValueError(f"Orbit radii must exceed Earth radius ({Re:.1f} km).")
+
+        dtheta_deg = float(transfer_angle_deg) % 360.0
+        if dtheta_deg < 5.0 or dtheta_deg > 355.0 or abs(dtheta_deg - 180.0) < 1e-2:
+            dtheta_deg = 120.0 if abs(dtheta_deg - 180.0) >= 1e-2 else 179.0
+        dtheta = math.radians(dtheta_deg)
+        dt_sec = max(60.0, float(tof_min) * 60.0)
+
+        r1_vec = np.array([r1, 0.0, 0.0], dtype=np.float64)
+        r2_vec = np.array([r2 * math.cos(dtheta), r2 * math.sin(dtheta), 0.0], dtype=np.float64)
+        tm = 1.0 if dtheta < math.pi else -1.0
+        A = tm * math.sqrt(r1 * r2 * (1.0 + math.cos(dtheta)))
+        if abs(A) < 1e-9:
+            raise ValueError("Lambert transfer angle too close to 180 deg; adjust Δθ slightly.")
+
+        sqrt_mu = math.sqrt(mu)
+
+        def _tof_of_z(z: float) -> float:
+            C, S = OrbitalManeuver._stumpff(z)
+            if C <= 1e-12:
+                return float("nan")
+            y = r1 + r2 + A * (z * S - 1.0) / math.sqrt(C)
+            if y <= 0.0:
+                return -1.0
+            chi = math.sqrt(y / C)
+            return ((chi ** 3) * S + A * math.sqrt(y)) / sqrt_mu
+
+        # Bracket z cleanly so y(z) > 0 and t(z_lo) < dt_sec < t(z_hi)
+        z_lo, z_hi = -4.0 * math.pi, 4.0 * math.pi * math.pi - 0.1
+        while _tof_of_z(z_lo) < 0.0 and z_lo < z_hi - 1e-3:
+            z_lo += 0.25
+        for _ in range(30):
+            if _tof_of_z(z_hi) >= dt_sec:
+                break
+            z_hi = 0.5 * (z_hi + 4.0 * math.pi * math.pi)
+
+        z = 0.0
+        for _ in range(80):
+            z = 0.5 * (z_lo + z_hi)
+            t_val = _tof_of_z(z)
+            if t_val < 0.0 or t_val < dt_sec:
+                z_lo = z
+            else:
+                z_hi = z
+            if abs(t_val - dt_sec) < 1e-4 or (z_hi - z_lo) < 1e-10:
+                break
+
+        C, S = OrbitalManeuver._stumpff(z)
+        y = max(1e-9, r1 + r2 + A * (z * S - 1.0) / math.sqrt(C))
+        f = 1.0 - y / r1
+        g = A * math.sqrt(y / mu)
+        g_dot = 1.0 - y / r2
+
+        v1_tr = (r2_vec - f * r1_vec) / g
+        v2_tr = (g_dot * r2_vec - r1_vec) / g
+
+        # Initial & target circular velocity vectors
+        v1_circ = np.array([0.0, math.sqrt(mu / r1), 0.0], dtype=np.float64)
+        v2_circ = np.array([-math.sin(dtheta), math.cos(dtheta), 0.0], dtype=np.float64) * math.sqrt(mu / r2)
+
+        dv1 = float(np.linalg.norm(v1_tr - v1_circ))
+        dv2 = float(np.linalg.norm(v2_circ - v2_tr))
+        dv_total = dv1 + dv2
+        prop_kg = _propellant_mass(dv_total, mass_kg, isp_s)
+
+        # Propagate the exact Lambert arc (RK4) for crisp 2D transfer visualization
+        n_arc = 160
+        dt_step = dt_sec / n_arc
+        r_p_cur, v_p_cur = r1_vec.copy(), v1_tr.copy()
+        xt, yt = [float(r_p_cur[0])], [float(r_p_cur[1])]
+        for _ in range(n_arc):
+            def _acc(rc):
+                return -mu * rc / (float(np.linalg.norm(rc)) ** 3)
+            k1r, k1v = v_p_cur, _acc(r_p_cur)
+            k2r, k2v = v_p_cur + 0.5 * dt_step * k1v, _acc(r_p_cur + 0.5 * dt_step * k1r)
+            k3r, k3v = v_p_cur + 0.5 * dt_step * k2v, _acc(r_p_cur + 0.5 * dt_step * k2r)
+            k4r, k4v = v_p_cur + dt_step * k3v, _acc(r_p_cur + dt_step * k3r)
+            r_p_cur = r_p_cur + (dt_step / 6.0) * (k1r + 2 * k2r + 2 * k3r + k4r)
+            v_p_cur = v_p_cur + (dt_step / 6.0) * (k1v + 2 * k2v + 2 * k3v + k4v)
+            xt.append(float(r_p_cur[0]))
+            yt.append(float(r_p_cur[1]))
+
+        x1, y1 = _ellipse_xy(r1, r1)
+        x2, y2 = _ellipse_xy(r2, r2)
+        report = (
+            f"=== Lambert Two-Point Intercept / Rendezvous ===\n"
+            f"Departure r1:       {r1:.1f} km (Alt: {r1 - Re:.1f} km)\n"
+            f"Arrival r2:         {r2:.1f} km (Alt: {r2 - Re:.1f} km)\n"
+            f"Transfer Angle Δθ:  {dtheta_deg:.2f} deg | Time of Flight: {dt_sec / 60.0:.1f} min ({dt_sec / 3600.0:.2f} hr)\n"
+            f"Departure Burn dv1: {dv1:.4f} km/s ({dv1 * 1000:.1f} m/s)\n"
+            f"Arrival Burn dv2:   {dv2:.4f} km/s ({dv2 * 1000:.1f} m/s)\n"
+            f"Total Delta-V:      {dv_total:.4f} km/s ({dv_total * 1000:.1f} m/s)\n"
+            f"Est. Propellant:    {prop_kg:.2f} kg (m0={mass_kg:.1f} kg, Isp={isp_s:.0f} s)"
+        )
+        return {
+            "type": "Lambert Transfer",
+            "dv1": dv1,
+            "dv2": dv2,
+            "dv_total": dv_total,
+            "transfer_time_s": dt_sec,
+            "propellant_kg": prop_kg,
+            "summary": f"Lambert ({dtheta_deg:.0f}°, {dt_sec / 60.0:.0f} min) Δv = {dv_total:.4f} km/s",
+            "report": report,
+            "curves": [
+                {"x": x1, "y": y1, "color": "#40E0D0", "width": 2.0, "name": "Departure Orbit"},
+                {"x": x2, "y": y2, "color": "#80ED99", "width": 2.0, "name": "Target Orbit"},
+                {"x": np.asarray(xt), "y": np.asarray(yt), "color": "#FFA500", "width": 2.6, "dash": True, "name": "Lambert Arc"},
+            ],
+            "burns": [
+                {"x": float(r1_vec[0]), "y": float(r1_vec[1]), "label": f"dv1: {dv1:.3f} km/s"},
+                {"x": float(r2_vec[0]), "y": float(r2_vec[1]), "label": f"dv2: {dv2:.3f} km/s"},
+            ],
+        }
+
+    @staticmethod
+    def low_thrust_spiral(
+        r1_km: float,
+        r2_km: float,
+        delta_incl_deg: float = 0.0,
+        thrust_n: float = 0.15,
+        mass_kg: float = 250.0,
+        isp_s: float = 1600.0,
+    ) -> dict:
+        """Edelbaum continuous low-thrust electric/ion propulsion spiral transfer."""
+        r1, r2 = float(r1_km), float(r2_km)
+        if r1 <= Re or r2 <= Re:
+            raise ValueError(f"Orbit radii must exceed Earth radius ({Re:.1f} km).")
+        di_rad = math.radians(abs(float(delta_incl_deg)))
+        v1 = math.sqrt(mu / r1)
+        v2 = math.sqrt(mu / r2)
+
+        # Edelbaum analytic Delta-V for simultaneous radius + inclination spiral
+        dv_total = math.sqrt(max(0.0, v1 * v1 + v2 * v2 - 2.0 * v1 * v2 * math.cos(0.5 * math.pi * di_rad)))
+        prop_kg = _propellant_mass(dv_total, mass_kg, isp_s) or 0.0
+        ve_m_s = float(isp_s) * 9.80665
+        mdot = max(1e-9, float(thrust_n) / ve_m_s)  # kg/s
+        burn_sec = prop_kg / mdot
+        burn_days = burn_sec / 86400.0
+
+        # Estimate spiral revolutions using average orbital period
+        t_avg = 2.0 * math.pi * math.sqrt(((0.5 * (r1 + r2)) ** 3) / mu)
+        n_revs = burn_sec / max(1.0, t_avg)
+
+        # Illustrative multi-turn spiral curve between r1 and r2
+        vis_turns = max(2.5, min(9.0, n_revs))
+        theta = np.linspace(0.0, 2.0 * math.pi * vis_turns, 500)
+        frac = theta / theta[-1]
+        r_sp = r1 + (r2 - r1) * frac
+        x_sp = r_sp * np.cos(theta)
+        y_sp = r_sp * np.sin(theta)
+        x1, y1 = _ellipse_xy(r1, r1)
+        x2, y2 = _ellipse_xy(r2, r2)
+
+        report = (
+            f"=== Continuous Low-Thrust Spiral (Edelbaum Electric Propulsion) ===\n"
+            f"Initial Radius r1:    {r1:.1f} km (Alt: {r1 - Re:.1f} km)\n"
+            f"Target Radius r2:     {r2:.1f} km (Alt: {r2 - Re:.1f} km) | Δi: {delta_incl_deg:.2f}°\n"
+            f"Edelbaum Total Δv:    {dv_total:.4f} km/s ({dv_total * 1000:.1f} m/s)\n"
+            f"Thruster Specs:       Thrust={thrust_n:.3f} N | Isp={isp_s:.0f} s | m0={mass_kg:.1f} kg\n"
+            f"Propellant Required:  {prop_kg:.2f} kg ({100.0 * prop_kg / max(1e-6, mass_kg):.1f}% mass fraction)\n"
+            f"Continuous Burn Time: {burn_days:.1f} days ({n_revs:.0f} spiral revolutions)"
+        )
+        return {
+            "type": "Low-Thrust Spiral",
+            "dv_total": dv_total,
+            "transfer_time_s": burn_sec,
+            "propellant_kg": prop_kg,
+            "summary": f"Low-Thrust Spiral Δv = {dv_total:.3f} km/s | {burn_days:.1f} days | {prop_kg:.1f} kg prop",
+            "report": report,
+            "curves": [
+                {"x": x1, "y": y1, "color": "#40E0D0", "width": 2.0, "name": "Initial Orbit"},
+                {"x": x2, "y": y2, "color": "#80ED99", "width": 2.0, "name": "Target Orbit"},
+                {"x": x_sp, "y": y_sp, "color": "#ED6EA0", "width": 2.2, "name": "Electric Spiral"},
+            ],
+            "burns": [
+                {"x": r1, "y": 0.0, "label": "Thruster ON"},
+                {"x": float(x_sp[-1]), "y": float(y_sp[-1]), "label": "Target Reached"},
+            ],
+        }

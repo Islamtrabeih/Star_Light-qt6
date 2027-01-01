@@ -39,13 +39,14 @@ class AtmospherePrediction:
         "Temperature": (1, 1),
     }
 
-    def __init__(self, height, yy, mm, xx, lat=0.0, lng=0.0):
+    def __init__(self, height, yy, mm, xx, lat=0.0, lng=0.0, lst_hour=12.0):
         self.height = float(height)
         self.yy = int(yy)
         self.mm = int(mm)
         self.xx = xx
         self.lat = float(lat)
         self.lng = float(lng)
+        self.lst_hour = float(lst_hour)
         self.units = self.UNITS
         self.prop = self.PROP_MAP
 
@@ -60,7 +61,9 @@ class AtmospherePrediction:
 
     def _load_series(self):
         eler, elec = self.prop[self.xx]
-        dates, values = composition(self.height, eler, elec, [self.yy, self.mm], self.lat, self.lng)
+        dates, values = composition(
+            self.height, eler, elec, [self.yy, self.mm], self.lat, self.lng, lst_hour=self.lst_hour
+        )
         target_rows = (self.yy - 1965) * 12 + self.mm
         return dates, values, target_rows
 

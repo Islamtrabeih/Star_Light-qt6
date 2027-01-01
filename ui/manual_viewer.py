@@ -823,27 +823,35 @@ def render_manual_to_device(device: QtGui.QPagedPaintDevice):
         </tr>
       </table>
 
-      <h3 style="color:#B8326A; font-size:21px; margin-top:22px; margin-bottom:8px;">B. Astrodynamics &amp; Perturbation Equations</h3>
-      <table width="100%" cellspacing="0" cellpadding="10" style="border-collapse:collapse; font-size:15.5px;">
+      <h3 style="color:#B8326A; font-size:21px; margin-top:22px; margin-bottom:8px;">B. High-Fidelity Astrodynamics, Atmosphere &amp; Photometry</h3>
+      <table width="100%" cellspacing="0" cellpadding="9" style="border-collapse:collapse; font-size:14.8px;">
         <tr style="background:#0F172A; color:#F8FAFC;">
-          <th align="left" width="26%">Domain</th>
-          <th align="left" width="74%">Formulation</th>
+          <th align="left" width="26%">Scientific Domain</th>
+          <th align="left" width="74%">Physical Formulation &amp; Numerical Engine</th>
         </tr>
         <tr style="background:#F8FAFC;">
-          <td><b>Zonal Harmonics (J2–J6)</b></td>
-          <td>WGS-84 / EGM96 exact 3D Cartesian acceleration for J<sub>2</sub> through J<sub>6</sub> integrated via 4th-order Runge-Kutta (RK4), paired with analytical secular rates (d&Omega;/dt, d&omega;/dt, dM<sub>0</sub>/dt), Sun-Synchronous (≈+0.9856&deg;/day), and Critical Inclination (63.435&deg; / 116.565&deg;) detection.</td>
+          <td><b>Full-Force Orbit RK4(5)</b></td>
+          <td>Adaptive Dormand-Prince RK4(5) over the <b>WGS-84 ellipsoid</b> coupling J<sub>2</sub>–J<sub>6</sub> zonal harmonics, dynamic <b>NRLMSISE-00</b> drag (F10.7/Ap/LST), <b>SRP</b> with conical Earth umbra/penumbra shadow, and <b>Sun/Moon</b> 3rd-body gravity.</td>
         </tr>
         <tr>
-          <td><b>Combined Drag + Oblateness</b></td>
-          <td>Couples <b>a</b><sub>total</sub> = <b>a</b><sub>2-body</sub> + <b>a</b><sub>zonal(J2–J6)</sub> + <b>a</b><sub>drag</sub> using NRLMSISE-00 atmospheric density, ballistic coefficient B<sub>C</sub> = m / (C<sub>D</sub>A), and co-rotating atmosphere velocity.</td>
+          <td><b>Orbital Maneuvers &amp; Twin</b></td>
+          <td>Hohmann, Bi-Elliptic, Plane Change, Phasing, universal-variable <b>Lambert</b> intercept, Edelbaum <b>Low-Thrust Spiral</b>, and the end-to-end <b>Mission Digital Twin</b> (Solar &rarr; NRLMSISE-00 AO Fluence &rarr; Full-Force RK45 &rarr; Annual Station-Keeping &Delta;v).</td>
         </tr>
         <tr style="background:#F8FAFC;">
-          <td><b>Orbital Maneuvers</b></td>
-          <td>Vis-viva &Delta;v calculations for Hohmann (2-burn), Bi-Elliptic (3-burn), Pure &amp; Combined Plane Change, and Phasing Rendezvous, plus Tsiolkovsky propellant mass m<sub>p</sub> = m<sub>0</sub>(1 &minus; e<sup>&minus;&Delta;v/(I<sub>sp</sub>g<sub>0</sub>)</sup>).</td>
+          <td><b>SGP4 TLE &amp; Pass Skyplot</b></td>
+          <td>Brouwer mean-to-osculating elements + B* drag + J2/J4 + WGS-84 geodetic tracking, one-click <b>CelesTrak</b> TLE fetch, and 24h Ground-Station <b>Az/El Polar Skyplot</b> with AOS/TCA/LOS &amp; UHF Doppler shift.</td>
+        </tr>
+        <tr>
+          <td><b>Atmosphere &amp; Uncertainty</b></td>
+          <td>Vertical 100–1000 km profiles (Day/Night diurnal bulge, scale height H, mean molecular mass M&#772;), corrected mass density vs. RAM mass flux &amp; 1-year AO fluence, plus <b>95% confidence bands</b> &amp; RMSE/MAE/MAPE/R&sup2; backtest cards.</td>
+        </tr>
+        <tr style="background:#F8FAFC;">
+          <td><b>FITS &amp; PSF Photometry</b></td>
+          <td>Pure-NumPy <b>FITS</b> reader (asinh stretch + linear ADU), IEC sRGB linearization, multi-band RGB dust reddening E(B&minus;V), sigma-clipped sky annulus aperture photometry, and sub-pixel <b>2D Gaussian PSF</b> centroid &amp; FWHM seeing.</td>
         </tr>
       </table>
 
-      <h3 style="color:#B8326A; font-size:21px; margin-top:22px; margin-bottom:8px;">C. Global Preferences &amp; Embedded PDF Papers</h3>
+      <h3 style="color:#B8326A; font-size:21px; margin-top:18px; margin-bottom:6px;">C. Global Preferences &amp; Embedded PDF Papers</h3>
       <ul>
         <li><b>Edit &rarr; Preferences:</b> Toggle Dark / Light mode globally, switch active forecasting engine, set monthly vs. daily solar timeline, and adjust Qt style &amp; typography.</li>
         <li><b>Paper Button (Embedded Viewer):</b> Generates an A4 PDF report via <code>PyQt6.QtGui.QPdfWriter</code> and renders it right inside the tab's graph layout with compact controls (<code>&larr; Graph</code>, <code>&minus;</code>, <code>Fit</code>, <code>+</code>, <code>Print</code>, <code>PDF</code>).</li>

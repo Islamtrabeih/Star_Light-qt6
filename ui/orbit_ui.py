@@ -9,6 +9,7 @@ import orbit.debris
 import orbit.groundtrack
 import orbit.lifetime
 import orbit.manuver
+import orbit.mission_twin
 import orbit.orbit
 import orbit.perturbation
 import orbit.visual
@@ -59,7 +60,12 @@ class OrbitalMotion(QtWidgets.QWidget):
 
         self.orbit_selection = QtWidgets.QComboBox(self)
         self.orbit_selection.addItems([
-            "Debris", "Lifetime / Perturbations", "Groundtrack", "Propagate", "Maneuver"
+            "Debris",
+            "Lifetime / Perturbations",
+            "Groundtrack",
+            "Propagate",
+            "Maneuver",
+            "Mission Digital Twin",
         ])
         self.orbit_looking_layout.addWidget(self.orbit_selection, 0, 1)
 
@@ -88,7 +94,9 @@ class OrbitalMotion(QtWidgets.QWidget):
         self.semi_major.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
 
         self.drag_oblateness = QtWidgets.QComboBox(self)
-        self.drag_oblateness.addItems(["Drag", "Oblateness", "Drag + Oblateness"])
+        self.drag_oblateness.addItems([
+            "Drag", "Oblateness", "Drag + Oblateness", "Full Force Model"
+        ])
 
         self.zonal_combo = QtWidgets.QComboBox(self)
         self.zonal_combo.addItems(list(orbit.perturbation.ZONAL_PRESETS.keys()))
@@ -96,7 +104,12 @@ class OrbitalMotion(QtWidgets.QWidget):
 
         self.maneuver_type = QtWidgets.QComboBox(self)
         self.maneuver_type.addItems([
-            "Hohmann Transfer", "Bi-Elliptic Transfer", "Plane Change", "Phasing Rendezvous"
+            "Hohmann Transfer",
+            "Bi-Elliptic Transfer",
+            "Plane Change",
+            "Phasing Rendezvous",
+            "Lambert Transfer",
+            "Low-Thrust Spiral",
         ])
 
         self.target_radius = QtWidgets.QDoubleSpinBox(self)
@@ -127,6 +140,22 @@ class OrbitalMotion(QtWidgets.QWidget):
         self.isp_spin.setPrefix("Isp: ")
         self.isp_spin.setSuffix(" s")
         self.isp_spin.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+
+        self.tof_spin = QtWidgets.QDoubleSpinBox(self)
+        self.tof_spin.setRange(5.0, 10000.0)
+        self.tof_spin.setDecimals(1)
+        self.tof_spin.setValue(180.0)
+        self.tof_spin.setPrefix("TOF: ")
+        self.tof_spin.setSuffix(" min")
+        self.tof_spin.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+
+        self.thrust_spin = QtWidgets.QDoubleSpinBox(self)
+        self.thrust_spin.setRange(0.001, 500.0)
+        self.thrust_spin.setDecimals(3)
+        self.thrust_spin.setValue(0.150)
+        self.thrust_spin.setPrefix("T: ")
+        self.thrust_spin.setSuffix(" N")
+        self.thrust_spin.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
 
         self.pert_days = QtWidgets.QDoubleSpinBox(self)
         self.pert_days.setRange(0.2, 365.0)
@@ -338,7 +367,7 @@ class OrbitalMotion(QtWidgets.QWidget):
         all_dynamic = (
             self.drag_oblateness, self.semi_ecc, self.zonal_combo, self.maneuver_type,
             self.dateTimeEdit, self.semi_major, self.target_radius, self.mid_radius,
-            self.delta_angle, self.isp_spin, self.pert_days,
+            self.delta_angle, self.isp_spin, self.tof_spin, self.thrust_spin, self.pert_days,
             self.inclination, self.right_asc, self.arg_perigee, self.true_anomaly,
             self.ecc, self.area, self.mass, self.sfu, self.gmi, self.d2_3, self.tours,
             self.orbit_n, self.orbit_dpi,
@@ -379,15 +408,25 @@ class OrbitalMotion(QtWidgets.QWidget):
                     w.setVisible(True)
                     self.orbit_input_layout.addWidget(w, 1, col)
 
-            else:  # Drag + Oblateness (combined simultaneous perturbations)
+            else:  # Drag + Oblateness OR Full Force Model (J2-J6 + NRLMSISE-00 + SRP + Sun/Moon)
                 self.orbit_looking_layout.addWidget(self.zonal_combo, 0, 3)
                 self.zonal_combo.setVisible(True)
                 for col, w in enumerate([self.semi_major, self.ecc, self.inclination, self.right_asc, self.arg_perigee]):
                     w.setVisible(True)
                     self.orbit_input_layout.addWidget(w, 0, col)
-                for col, w in enumerate([self.true_anomaly, self.area, self.mass, self.pert_days]):
+                for col, w in enumerate([self.area, self.mass, self.sfu, self.gmi, self.pert_days]):
                     w.setVisible(True)
                     self.orbit_input_layout.addWidget(w, 1, col)
+
+        elif mode == "Mission Digital Twin":
+            self.orbit_looking_layout.addWidget(self.zonal_combo, 0, 2, 1, 2)
+            self.zonal_combo.setVisible(True)
+            for col, w in enumerate([self.semi_major, self.ecc, self.inclination, self.sfu, self.gmi]):
+                w.setVisible(True)
+                self.orbit_input_layout.addWidget(w, 0, col)
+            for col, w in enumerate([self.area, self.mass, self.isp_spin, self.pert_days, self.dateTimeEdit]):
+                w.setVisible(True)
+                self.orbit_input_layout.addWidget(w, 1, col)
 
         elif mode == "Maneuver":
             self.orbit_looking_layout.addWidget(self.maneuver_type, 0, 2, 1, 2)
@@ -404,6 +443,18 @@ class OrbitalMotion(QtWidgets.QWidget):
                 for col, w in enumerate([self.semi_major, self.target_radius, self.delta_angle, self.mass, self.isp_spin]):
                     w.setVisible(True)
                     self.orbit_input_layout.addWidget(w, 0, col)
+            elif man_type == "Lambert Transfer":
+                for col, w in enumerate([self.semi_major, self.target_radius, self.delta_angle, self.tof_spin, self.mass]):
+                    w.setVisible(True)
+                    self.orbit_input_layout.addWidget(w, 0, col)
+                self.isp_spin.setVisible(True)
+                self.orbit_input_layout.addWidget(self.isp_spin, 1, 0)
+            elif man_type == "Low-Thrust Spiral":
+                for col, w in enumerate([self.semi_major, self.target_radius, self.delta_angle, self.thrust_spin, self.mass]):
+                    w.setVisible(True)
+                    self.orbit_input_layout.addWidget(w, 0, col)
+                self.isp_spin.setVisible(True)
+                self.orbit_input_layout.addWidget(self.isp_spin, 1, 0)
             else:  # Phasing Rendezvous
                 for col, w in enumerate([self.semi_major, self.delta_angle, self.orbit_n, self.mass, self.isp_spin]):
                     w.setVisible(True)
@@ -611,6 +662,40 @@ class OrbitalMotion(QtWidgets.QWidget):
             r_a = s_a * (1.0 + ecc)
             r_p = s_a * (1.0 - ecc)
 
+            # --- Coupled Mission Digital Twin Mode ---
+            if main_mode == "Mission Digital Twin":
+                def _compute_twin():
+                    return orbit.mission_twin.run_mission_digital_twin(
+                        a_km=s_a, e=ecc, incl_deg=inc, raan_deg=ria, argp_deg=arg, ta_deg=tru,
+                        area_m2=area, mass_kg=mass, isp_s=isp_val, duration_days=dur_days,
+                        max_j=max_j, f107=sfu_val, ap=gmi_val, epoch_dt=dt,
+                    )
+
+                def _on_twin_done(res, elapsed):
+                    self._set_busy(False)
+                    self.orbit_out_data.setText(res["summary"])
+                    self._set_orbit_report(res["report"])
+                    if action == "plot":
+                        self._last_plot_factory = lambda: Plot.perturbation(
+                            res, out="widget", dark=dark, title=res["mode"], name="mission_digital_twin",
+                        )
+                        self._restore_last_plot()
+                        self.orbit_save.setEnabled(True)
+                    notify_task_finished(
+                        self, "Mission Digital Twin Complete", res["summary"], elapsed, dark=dark
+                    )
+
+                def _on_twin_fail(exc):
+                    self._set_busy(False)
+                    QtWidgets.QMessageBox.critical(self, "Mission Twin Error", f"{type(exc).__name__}: {exc}")
+
+                self._set_busy(True, "Running Coupled Mission Digital Twin (Solar → NRLMSISE-00 → Full-Force RK45)...")
+                self._worker = BackgroundTask(_compute_twin, parent=self)
+                self._worker.finished_ok.connect(_on_twin_done)
+                self._worker.failed.connect(_on_twin_fail)
+                self._worker.start()
+                return
+
             # --- Maneuver Mode ---
             if main_mode == "Maneuver":
                 if man_type == "Hohmann Transfer":
@@ -619,6 +704,14 @@ class OrbitalMotion(QtWidgets.QWidget):
                     res = orbit.manuver.OrbitalManeuver.bi_elliptic_transfer(s_a, r2_val, rb_val, mass, isp_val)
                 elif man_type == "Plane Change":
                     res = orbit.manuver.OrbitalManeuver.plane_change(s_a, r2_val, d_ang, mass, isp_val)
+                elif man_type == "Lambert Transfer":
+                    res = orbit.manuver.OrbitalManeuver.lambert_transfer(
+                        s_a, r2_val, d_ang, float(self.tof_spin.value()), mass, isp_val
+                    )
+                elif man_type == "Low-Thrust Spiral":
+                    res = orbit.manuver.OrbitalManeuver.low_thrust_spiral(
+                        s_a, r2_val, d_ang, float(self.thrust_spin.value()), mass, isp_val
+                    )
                 else:
                     res = orbit.manuver.OrbitalManeuver.phasing_maneuver(s_a, d_ang, per, mass, isp_val)
 
@@ -634,14 +727,24 @@ class OrbitalMotion(QtWidgets.QWidget):
 
             # --- Lifetime / Perturbations Mode ---
             if main_mode == "Lifetime / Perturbations":
-                if pert_mode in ("Oblateness", "Drag + Oblateness"):
-                    include_drag = pert_mode == "Drag + Oblateness"
+                if pert_mode in ("Oblateness", "Drag + Oblateness", "Full Force Model"):
+                    include_drag = pert_mode in ("Drag + Oblateness", "Full Force Model")
+                    full_force = pert_mode == "Full Force Model"
 
                     def _compute_pert():
+                        if full_force:
+                            return orbit.perturbation.propagate_full_force_model(
+                                s_a, ecc, inc, ria, arg, tru,
+                                area_m2=area, mass_kg=mass, duration_days=dur_days,
+                                max_j=max_j, include_drag=True, use_nrlmsise=True,
+                                include_srp=True, include_third_body=True,
+                                f107=sfu_val, ap=gmi_val, epoch_dt=dt,
+                            )
                         if include_drag:
                             return orbit.perturbation.propagate_drag_and_oblateness(
                                 s_a, ecc, inc, ria, arg, tru,
-                                area_m2=area, mass_kg=mass, duration_days=dur_days, max_j=max_j,
+                                area_m2=area, mass_kg=mass, duration_days=dur_days,
+                                max_j=max_j, f107=sfu_val, ap=gmi_val, use_nrlmsise=True,
                             )
                         return orbit.perturbation.propagate_oblateness(
                             s_a, ecc, inc, ria, arg, tru, duration_days=dur_days, max_j=max_j,

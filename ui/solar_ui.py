@@ -9,6 +9,7 @@ import methods.load
 import methods.loadcash
 import solar.pdf_geni
 import solar.predict
+from methods.metrics import compute_forecast_uncertainty
 from methods.notifier import BackgroundTask, notify_task_finished
 from methods.pdf_tools import EmbeddedPdfViewer
 from methods.plot import Plot, mount_graph_in_frame
@@ -416,7 +417,11 @@ class SolarActivity(QtWidgets.QWidget):
                     cached = payload["cached"]
                     if not cached:
                         self.solar_results.append([key, sort])
-                        self.solar_report.append(sort["report"])
+                        rep = sort.get("report") or ""
+                        if sort.get("f_data"):
+                            unc = compute_forecast_uncertainty(sort["data"], sort["f_data"])
+                            rep = (rep + "\n\n" + unc["summary"]).strip()
+                        self.solar_report.append(rep)
                     suffix = " (Cached)" if cached else ""
                     self.solar_output.setText(f"{sort['observation']:.6g}{suffix}")
                     self._update_satellite_recommendation()

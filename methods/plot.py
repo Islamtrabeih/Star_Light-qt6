@@ -11,6 +11,7 @@ import pyqtgraph as pg
 import pyqtgraph.exporters
 
 from methods.globe import EarthGlobe3DWidget, load_earth_texture_2d
+from methods.metrics import compute_forecast_uncertainty
 from orbit.tle import latlon_alt_to_ecef
 
 pg.setConfigOptions(antialias=True)
@@ -367,6 +368,17 @@ class Plot:
         if has_forecast:
             fx_num, _ = _to_numeric_x(forecast[0])
             fy_num = np.asarray(forecast[1], dtype=np.float64)
+
+            # Render translucent 95% confidence interval band around forecast
+            if y_num.size >= 6 and fy_num.size >= 1:
+                unc = compute_forecast_uncertainty(y_num, fy_num)
+                lo_curve = main_plot.plot(fx_num, unc["lower_95"], pen=pg.mkPen(None))
+                hi_curve = main_plot.plot(fx_num, unc["upper_95"], pen=pg.mkPen(None))
+                band_brush = pg.mkBrush(64, 224, 208, 42) if dark else pg.mkBrush(13, 148, 136, 36)
+                fill_item = pg.FillBetweenItem(lo_curve, hi_curve, brush=band_brush)
+                fill_item.setZValue(-5)
+                main_plot.addItem(fill_item)
+
             main_plot.plot(
                 fx_num,
                 fy_num,
@@ -375,7 +387,7 @@ class Plot:
                 symbolSize=6,
                 symbolBrush=fc_color,
                 symbolPen=pg.mkPen(None),
-                name="Forecast",
+                name="Forecast (±95% CI)",
             )
 
         if x_num.size >= 2:
@@ -910,6 +922,55 @@ class Plot:
                 p.setXLink(first_plot)
 
         container.set_content(glw, first_plot)
+        return _finalize_output(container, out, name)
+
+    @staticmethod
+    def altitude_profile(
+        profile_data: dict,
+        out="widget",
+        dark=True,
+        title="NRLMSISE-00 Vertical Altitude Profile (100–1000 km)",
+        name="altitude_profile",
+    ) -> GraphContainer:
+        """4-panel vertical atmospheric profile (Log10 Density Day/Night, Temp, Scale Height, Mean Mol. Mass)."""
+        palette = DARK_PALETTE if dark else LIGHT_PALETTE
+        container = GraphContainer(title=title, dark=dark, default_name=name)
+        glw = pg.GraphicsLayoutWidget()
+        glw.setBackground(palette["background"])
+
+        alts = np.asarray(profile_data["altitudes"], dtype=np.float64)
+
+        # Panel 1: Log10 Mass Density (Selected LST vs 14:00 Day Bulge vs 04:00 Night Min)
+        p1 = glw.addPlot(row=0, col=0)
+        _style_plot_item(p1, "Log10 Mass Density (g/cm³)", "Altitude (km)", "log10(ρ)", dark)
+        leg1 = p1.addLegend(offset=(8, 8))
+        if dark:
+            leg1.setLabelTextColor("#E6EDF3")
+        p1.plot(alts, np.log10(profile_data["rho_day"]), pen=pg.mkPen("#FBB03B", width=1.8, style=QtCore.Qt.PenStyle.DashLine), name="14:00 LST (Day)")
+        p1.plot(alts, np.log10(profile_data["rho"]), pen=pg.mkPen("#40E0D0", width=2.4), name=f"{profile_data['lst_hour']:.0f}:00 LST")
+        p1.plot(alts, np.log10(profile_data["rho_night"]), pen=pg.mkPen("#94A3B8", width=1.8, style=QtCore.Qt.PenStyle.DotLine), name="04:00 LST (Night)")
+
+        # Panel 2: Kinetic Temperature (Day vs Night)
+        p2 = glw.addPlot(row=0, col=1)
+        _style_plot_item(p2, "Thermospheric Temperature (K)", "Altitude (km)", "T (K)", dark)
+        p2.plot(alts, profile_data["temp_day"], pen=pg.mkPen("#FBB03B", width=1.8, style=QtCore.Qt.PenStyle.DashLine))
+        p2.plot(alts, profile_data["temp"], pen=pg.mkPen("#ED6EA0", width=2.4))
+        p2.plot(alts, profile_data["temp_night"], pen=pg.mkPen("#94A3B8", width=1.8, style=QtCore.Qt.PenStyle.DotLine))
+        p2.setXLink(p1)
+
+        # Panel 3: Atmospheric Scale Height H (km)
+        p3 = glw.addPlot(row=1, col=0)
+        _style_plot_item(p3, "Atmospheric Scale Height H (km)", "Altitude (km)", "H (km)", dark)
+        p3.plot(alts, profile_data["scale_height"], pen=pg.mkPen("#80ED99", width=2.2))
+        p3.setXLink(p1)
+
+        # Panel 4: Mean Molecular Weight (g/mol)
+        p4 = glw.addPlot(row=1, col=1)
+        _style_plot_item(p4, "Mean Molecular Weight M̄ (g/mol)", "Altitude (km)", "M̄ (g/mol)", dark)
+        p4.plot(alts, profile_data["mean_mol_mass"], pen=pg.mkPen("#FFA500", width=2.2))
+        p4.setXLink(p1)
+
+        container.set_content(glw, p1)
         return _finalize_output(container, out, name)
 
     @staticmethod

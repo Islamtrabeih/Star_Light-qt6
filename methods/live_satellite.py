@@ -22,7 +22,16 @@ from methods.plot import (
     resolve_color,
     split_antimeridian,
 )
-from orbit.tle import TLE_PRESETS, latlon_alt_to_ecef, parse_tle, propagate_tle_ecef
+from orbit.tle import (
+    TLE_PRESETS,
+    fetch_celestrak_tle,
+    latlon_alt_to_ecef,
+    observer_look_angles,
+    parse_tle,
+    predict_ground_passes,
+    propagate_tle_ecef,
+)
+from methods.notifier import BackgroundTask, notify_task_finished
 
 
 def _footprint_circle(lat_deg: float, lon_deg: float, alt_km: float, n_pts: int = 72):
@@ -200,6 +209,8 @@ class LiveSatelliteView(QtWidgets.QWidget):
         self._sim_offset_sec = 0.0
         self._last_wall = time.monotonic()
         self._tle: dict | None = None
+        self._fetch_worker: BackgroundTask | None = None
+        self._cached_passes: list[dict] = []
 
         self._max_history = 300
         self._hist_t: deque[float] = deque(maxlen=self._max_history)
@@ -233,7 +244,7 @@ class LiveSatelliteView(QtWidgets.QWidget):
 
         ctrl_layout.addWidget(QtWidgets.QLabel("View:"), 0, 2)
         self.mode_combo = QtWidgets.QComboBox()
-        self.mode_combo.addItems(["2D Earth Map", "3D Textured Globe"])
+        self.mode_combo.addItems(["2D Earth Map", "3D Textured Globe", "Pass Skyplot"])
         self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
         ctrl_layout.addWidget(self.mode_combo, 0, 3)
 
@@ -257,7 +268,7 @@ class LiveSatelliteView(QtWidgets.QWidget):
         self.now_btn.clicked.connect(self._sync_now)
         ctrl_layout.addWidget(self.now_btn, 0, 8)
 
-        # Row 1 & 2: NORAD Two-Line Elements (TLE) inputs
+        # Row 1 & 2: NORAD Two-Line Elements (TLE) inputs + CelesTrak Live Fetch + Observer Station
         ctrl_layout.addWidget(QtWidgets.QLabel("TLE Line 1:"), 1, 0)
         self.tle_line1 = QtWidgets.QLineEdit()
         self.tle_line1.setPlaceholderText("1 25544U 98067A   ...")
@@ -265,12 +276,41 @@ class LiveSatelliteView(QtWidgets.QWidget):
 
         self.apply_tle_btn = QtWidgets.QPushButton("Track TLE")
         self.apply_tle_btn.clicked.connect(self._apply_tle_inputs)
-        ctrl_layout.addWidget(self.apply_tle_btn, 1, 7, 1, 2)
+        ctrl_layout.addWidget(self.apply_tle_btn, 1, 7)
+
+        self.fetch_tle_btn = QtWidgets.QPushButton("Fetch CelesTrak")
+        self.fetch_tle_btn.setToolTip("Fetch latest NORAD TLE from CelesTrak by Catalog ID")
+        self.fetch_tle_btn.clicked.connect(self._fetch_live_tle)
+        ctrl_layout.addWidget(self.fetch_tle_btn, 1, 8)
 
         ctrl_layout.addWidget(QtWidgets.QLabel("TLE Line 2:"), 2, 0)
         self.tle_line2 = QtWidgets.QLineEdit()
         self.tle_line2.setPlaceholderText("2 25544  51.6356 ...")
-        ctrl_layout.addWidget(self.tle_line2, 2, 1, 1, 6)
+        ctrl_layout.addWidget(self.tle_line2, 2, 1, 1, 4)
+
+        obs_lay = QtWidgets.QHBoxLayout()
+        obs_lay.setSpacing(4)
+        self.obs_lat = QtWidgets.QDoubleSpinBox()
+        self.obs_lat.setRange(-90.0, 90.0)
+        self.obs_lat.setValue(30.04)
+        self.obs_lat.setDecimals(2)
+        self.obs_lat.setPrefix("Obs Lat: ")
+        self.obs_lat.setSuffix("°")
+        self.obs_lat.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.obs_lat.valueChanged.connect(self._refresh_passes)
+
+        self.obs_lon = QtWidgets.QDoubleSpinBox()
+        self.obs_lon.setRange(-180.0, 180.0)
+        self.obs_lon.setValue(31.24)
+        self.obs_lon.setDecimals(2)
+        self.obs_lon.setPrefix("Lon: ")
+        self.obs_lon.setSuffix("°")
+        self.obs_lon.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.obs_lon.valueChanged.connect(self._refresh_passes)
+
+        obs_lay.addWidget(self.obs_lat)
+        obs_lay.addWidget(self.obs_lon)
+        ctrl_layout.addLayout(obs_lay, 2, 5, 1, 2)
 
         self.export_btn = QtWidgets.QPushButton("Save Live PNG")
         self.export_btn.clicked.connect(self._export_snapshot)
@@ -295,6 +335,19 @@ class LiveSatelliteView(QtWidgets.QWidget):
         # Page 1: 3D Textured Earth Sphere
         self.globe_3d = EarthGlobe3DWidget(dark=self.dark, resolution=340)
         self.view_stack.addWidget(self.globe_3d)
+
+        # Page 2: Ground-Station Azimuth-Elevation Polar Pass Skyplot + Pass Table
+        sky_page = QtWidgets.QWidget()
+        sky_lay = QtWidgets.QVBoxLayout(sky_page)
+        sky_lay.setContentsMargins(0, 0, 0, 0)
+        sky_lay.setSpacing(4)
+        self.sky_pw = pg.PlotWidget()
+        self.sky_plot = self.sky_pw.getPlotItem()
+        sky_lay.addWidget(self.sky_pw, stretch=3)
+        self.pass_browser = QtWidgets.QTextBrowser()
+        self.pass_browser.setMaximumHeight(150)
+        sky_lay.addWidget(self.pass_browser, stretch=1)
+        self.view_stack.addWidget(sky_page)
 
         splitter.addWidget(self.view_stack)
 
@@ -357,6 +410,112 @@ class LiveSatelliteView(QtWidgets.QWidget):
         _style_plot_item(self.vel_plot, "Live Orbital Speed (km/s)", "Elapsed (min)", "Speed (km/s)", self.dark)
         self._vel_curve = self.vel_plot.plot([], [], pen=pg.mkPen("#40E0D0", width=2.2))
 
+        self._setup_skyplot()
+
+    def _setup_skyplot(self):
+        palette = DARK_PALETTE if self.dark else LIGHT_PALETTE
+        self.sky_pw.setBackground(palette["background"])
+        self.sky_plot.clear()
+        self.sky_plot.setAspectLocked(True, 1.0)
+        self.sky_plot.hideAxis("left")
+        self.sky_plot.hideAxis("bottom")
+        self.sky_plot.setTitle("Ground-Station Pass Polar Skyplot (Az/El)", color=palette["title"], size="11pt")
+
+        ring_pen = pg.mkPen(palette["graticule"], width=1.1)
+        ang = np.linspace(0.0, 2.0 * pi, 128)
+        for el_ring in (0.0, 30.0, 60.0):
+            rad = 90.0 - el_ring
+            self.sky_plot.plot(rad * np.sin(ang), rad * np.cos(ang), pen=ring_pen)
+            lbl = pg.TextItem(f"{int(el_ring)}°", color=palette["axis"])
+            lbl.setPos(3.0, rad - 3.0)
+            self.sky_plot.addItem(lbl)
+        self.sky_plot.plot([0, 0], [-92, 92], pen=ring_pen)
+        self.sky_plot.plot([-92, 92], [0, 0], pen=ring_pen)
+        for txt, px, py in [("N (0°)", -10, 102), ("E (90°)", 94, 4), ("S (180°)", -12, -96), ("W (270°)", -112, 4)]:
+            ti = pg.TextItem(txt, color=palette["title"])
+            ti.setPos(px, py)
+            self.sky_plot.addItem(ti)
+
+        self._sky_pass_curve = self.sky_plot.plot([], [], pen=pg.mkPen("#40E0D0", width=2.8))
+        self._sky_live_marker = self.sky_plot.plot(
+            [], [], pen=None, symbol="o", symbolSize=12,
+            symbolBrush="#FFA500", symbolPen=pg.mkPen("#FFFFFF", width=2.0),
+        )
+        self.sky_plot.setRange(xRange=(-118, 118), yRange=(-108, 108), padding=0.02)
+
+    def _refresh_passes(self):
+        if self._tle is None:
+            return
+        now_ts = time.time() + self._sim_offset_sec
+        self._cached_passes = predict_ground_passes(
+            self._tle,
+            obs_lat_deg=float(self.obs_lat.value()),
+            obs_lon_deg=float(self.obs_lon.value()),
+            start_ts=now_ts,
+            hours=24.0,
+            min_el_deg=10.0,
+        )
+        if not self._cached_passes:
+            self._sky_pass_curve.setData([], [])
+            self.pass_browser.setText(
+                f"No passes ≥10° elevation in next 24h for Observer ({self.obs_lat.value():.2f}°, {self.obs_lon.value():.2f}°)."
+            )
+            return
+
+        nxt = self._cached_passes[0]
+        r_sky = 90.0 - nxt["el_track"]
+        az_rad = np.radians(nxt["az_track"])
+        self._sky_pass_curve.setData(r_sky * np.sin(az_rad), r_sky * np.cos(az_rad))
+
+        lines = [
+            f"Upcoming 24h Passes (Observer {self.obs_lat.value():.2f}°, {self.obs_lon.value():.2f}° | SGP4 + WGS-84):"
+        ]
+        for idx, p_info in enumerate(self._cached_passes[:6], start=1):
+            aos_s = datetime.fromtimestamp(p_info["aos_ts"], tz=timezone.utc).strftime("%H:%M:%S")
+            tca_s = datetime.fromtimestamp(p_info["tca_ts"], tz=timezone.utc).strftime("%H:%M:%S")
+            los_s = datetime.fromtimestamp(p_info["los_ts"], tz=timezone.utc).strftime("%H:%M:%S")
+            lines.append(
+                f"#{idx}  AOS {aos_s}Z (Az {p_info['aos_az_deg']:5.1f}°) → "
+                f"MaxEl {p_info['max_el_deg']:4.1f}° @ {tca_s}Z ({p_info['min_range_km']:.0f} km) → "
+                f"LOS {los_s}Z  |  UHF Doppler ±{p_info['peak_doppler_uhf_khz']:.2f} kHz"
+            )
+        self.pass_browser.setText("\n".join(lines))
+
+    def _fetch_live_tle(self):
+        norad = self._tle["norad_id"] if self._tle else "25544"
+        cat_id, ok = QtWidgets.QInputDialog.getText(
+            self, "Fetch Live TLE (CelesTrak)", "NORAD Catalog Number (e.g. 25544 for ISS, 20580 for HST):", text=str(norad)
+        )
+        if not ok or not cat_id.strip():
+            return
+        self.fetch_tle_btn.setEnabled(False)
+        self.fetch_tle_btn.setText("Fetching...")
+
+        def _do_fetch():
+            return fetch_celestrak_tle(cat_id.strip())
+
+        def _on_ok(res, elapsed):
+            self.fetch_tle_btn.setEnabled(True)
+            self.fetch_tle_btn.setText("Fetch CelesTrak")
+            name, l1, l2 = res
+            self.preset_combo.blockSignals(True)
+            self.preset_combo.setCurrentText("Custom TLE")
+            self.preset_combo.blockSignals(False)
+            self.tle_line1.setText(l1)
+            self.tle_line2.setText(l2)
+            self._apply_tle_inputs()
+            notify_task_finished(self, "Live TLE Updated", f"Loaded fresh CelesTrak TLE for {name}.", elapsed, dark=self.dark, force=True)
+
+        def _on_fail(exc):
+            self.fetch_tle_btn.setEnabled(True)
+            self.fetch_tle_btn.setText("Fetch CelesTrak")
+            QtWidgets.QMessageBox.warning(self, "CelesTrak Fetch Failed", f"Could not fetch live TLE:\n{exc}")
+
+        self._fetch_worker = BackgroundTask(_do_fetch, parent=self)
+        self._fetch_worker.finished_ok.connect(_on_ok)
+        self._fetch_worker.failed.connect(_on_fail)
+        self._fetch_worker.start()
+
     def set_theme(self, dark: bool):
         self.dark = dark
         self._apply_theme_styles()
@@ -382,8 +541,10 @@ class LiveSatelliteView(QtWidgets.QWidget):
         self._sync_now()
 
     def _on_mode_changed(self, idx: int):
-        self._view_mode = "3D" if idx == 1 else "2D"
+        self._view_mode = "SKY" if idx == 2 else ("3D" if idx == 1 else "2D")
         self.view_stack.setCurrentIndex(idx)
+        if self._view_mode == "SKY":
+            self._refresh_passes()
         self._render_live_frame()
 
     def _toggle_play(self):
@@ -405,6 +566,7 @@ class LiveSatelliteView(QtWidgets.QWidget):
         self._hist_t.clear()
         self._hist_alt.clear()
         self._hist_vel.clear()
+        self._refresh_passes()
         self._render_live_frame()
 
     def _tick(self):
@@ -466,6 +628,16 @@ class LiveSatelliteView(QtWidgets.QWidget):
             fp_lon, fp_lat = _footprint_circle(cur_lat, cur_lon, cur_alt)
             self._footprint_curve.setData(fp_lon, fp_lat)
             self._sat_marker.setData([cur_lon], [cur_lat])
+        elif self._view_mode == "SKY":
+            az_now, el_now, _ = observer_look_angles(
+                res["ecef"][mid : mid + 1], float(self.obs_lat.value()), float(self.obs_lon.value())
+            )
+            if float(el_now[0]) >= 0.0:
+                r_pt = 90.0 - float(el_now[0])
+                a_rad = radians(float(az_now[0]))
+                self._sky_live_marker.setData([r_pt * sin(a_rad)], [r_pt * cos(a_rad)])
+            else:
+                self._sky_live_marker.setData([], [])
         else:
             if self.follow_check.isChecked():
                 self.globe_3d.lon0 = cur_lon

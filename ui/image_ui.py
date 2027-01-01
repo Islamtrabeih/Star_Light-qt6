@@ -9,12 +9,26 @@ import numpy as np
 from PyQt6 import QtCore, QtGui, QtWidgets
 import pyqtgraph as pg
 
+from methods.fits_io import asinh_stretch_qimage, circular_aperture_psf_photometry, read_fits, srgb_to_linear
 from methods.globe import qimage_to_rgba
 from methods.plot import DARK_PALETTE, LIGHT_PALETTE, GraphContainer, _style_plot_item, mount_graph_in_frame
 
 
+def _qimage_to_linear_rgb(qimg: QtGui.QImage) -> np.ndarray:
+    """Decode sRGB QImage [0..255] into physically linear RGB [0..1]."""
+    rgba = qimage_to_rgba(qimg)
+    return srgb_to_linear(rgba[:, :, :3])
+
+
+def _linear_rgb_to_luma(lin_rgb: np.ndarray) -> np.ndarray:
+    """Compute Rec.709 linear photometric luminance from linear RGB [0..1] or 2D array."""
+    if lin_rgb.ndim == 2:
+        return lin_rgb
+    return 0.2126 * lin_rgb[:, :, 0] + 0.7152 * lin_rgb[:, :, 1] + 0.0722 * lin_rgb[:, :, 2]
+
+
 def _qimage_to_luma(qimg: QtGui.QImage) -> np.ndarray:
-    """Convert a QImage to a 2D float64 luminance array [0..255]."""
+    """Convert a QImage to a 2D float64 luminance array [0..255] for histograms."""
     rgba = qimage_to_rgba(qimg).astype(np.float64)
     return 0.2126 * rgba[:, :, 0] + 0.7152 * rgba[:, :, 1] + 0.0722 * rgba[:, :, 2]
 
@@ -34,31 +48,60 @@ class RegionGraphicsView(QtWidgets.QGraphicsView):
         self.setScene(self._scene)
         self._original_pixmap: QtGui.QPixmap | None = None
         self._current_pixmap: QtGui.QPixmap | None = None
+        self._orig_linear: np.ndarray | None = None
+        self._curr_linear: np.ndarray | None = None
+        self._is_fits: bool = False
         self._is_panning = False
         self._drag_start_scene: QtCore.QPointF | None = None
         self._pan_last_pos: QtCore.QPointF | None = None
 
     def load_image(self, filepath: str) -> bool:
+        ext = os.path.splitext(filepath)[1].lower()
+        if ext in (".fits", ".fit", ".fts"):
+            lin_data, _hdr = read_fits(filepath)
+            qimg = asinh_stretch_qimage(lin_data)
+            pix = QtGui.QPixmap.fromImage(qimg)
+            if pix.isNull():
+                return False
+            self._orig_linear = lin_data
+            self._curr_linear = lin_data
+            self._is_fits = True
+            self._original_pixmap = pix
+            self._set_display_pixmap(pix)
+            return True
+
         pix = QtGui.QPixmap(filepath)
         if pix.isNull():
             return False
+        lin_rgb = _qimage_to_linear_rgb(pix.toImage())
+        self._orig_linear = lin_rgb
+        self._curr_linear = lin_rgb
+        self._is_fits = False
         self._original_pixmap = pix
         self._set_display_pixmap(pix)
         return True
 
     def reset_crop(self):
         if self._original_pixmap is not None:
+            self._curr_linear = self._orig_linear
             self._set_display_pixmap(self._original_pixmap)
 
     def clear_image(self):
         self._original_pixmap = None
         self._current_pixmap = None
+        self._orig_linear = None
+        self._curr_linear = None
+        self._is_fits = False
         self._scene.clear()
 
     def current_qimage(self) -> QtGui.QImage | None:
         if self._current_pixmap is None or self._current_pixmap.isNull():
             return None
         return self._current_pixmap.toImage()
+
+    def current_linear_data(self) -> tuple[np.ndarray | None, bool]:
+        """Return (linear_flux_array, is_fits_adu)."""
+        return self._curr_linear, self._is_fits
 
     def _set_display_pixmap(self, pix: QtGui.QPixmap):
         self._current_pixmap = pix
@@ -106,6 +149,13 @@ class RegionGraphicsView(QtWidgets.QGraphicsView):
             rect = rect_f.toRect().intersected(self._current_pixmap.rect())
             self._drag_start_scene = None
             if rect.width() >= 6 and rect.height() >= 6:
+                if self._curr_linear is not None:
+                    h_l, w_l = self._curr_linear.shape[:2]
+                    x0 = max(0, min(w_l - 1, rect.left()))
+                    y0 = max(0, min(h_l - 1, rect.top()))
+                    x1 = max(x0 + 1, min(w_l, rect.right() + 1))
+                    y1 = max(y0 + 1, min(h_l, rect.bottom() + 1))
+                    self._curr_linear = self._curr_linear[y0:y1, x0:x1].copy()
                 cropped = self._current_pixmap.copy(rect)
                 self._set_display_pixmap(cropped)
                 self.region_cropped.emit(rect)
@@ -313,7 +363,10 @@ class ImageProcess(QtWidgets.QWidget):
 
     def _open_file(self, target_edit: QtWidgets.QLineEdit, slot: int):
         file_name, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, "Open Astronomical Image", "", "Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff);;All Files (*)"
+            self,
+            "Open Astronomical Image",
+            "",
+            "Astronomical & Images (*.fits *.fit *.fts *.png *.jpg *.jpeg *.bmp *.tif *.tiff);;FITS Files (*.fits *.fit *.fts);;All Files (*)",
         )
         if not file_name:
             return
@@ -349,88 +402,101 @@ class ImageProcess(QtWidgets.QWidget):
             self.progressBar.setValue(15)
             img1 = self.graphicsview_1.current_qimage()
             img2 = self.graphicsview_2.current_qimage()
-            if img1 is None or img2 is None:
+            lin1, fits1 = self.graphicsview_1.current_linear_data()
+            lin2, fits2 = self.graphicsview_2.current_linear_data()
+            if img1 is None or img2 is None or lin1 is None or lin2 is None:
                 raise ValueError("Please load image(s) into both view panels first.")
 
-            luma1 = _qimage_to_luma(img1)
-            luma2 = _qimage_to_luma(img2)
+            luma1_disp = _qimage_to_luma(img1)
+            luma2_disp = _qimage_to_luma(img2)
+            flux1_2d = _linear_rgb_to_luma(lin1)
+            flux2_2d = _linear_rgb_to_luma(lin2)
+            unit_tag = "FITS Linear ADU" if (fits1 or fits2) else "Linearized sRGB Flux"
             self.progressBar.setValue(55)
 
             if self.extinction.isChecked():
-                mean_in, med_in, std_in = float(np.mean(luma1)), float(np.median(luma1)), float(np.std(luma1))
-                mean_out, med_out, std_out = float(np.mean(luma2)), float(np.median(luma2)), float(np.std(luma2))
-                ratio = max(1e-6, mean_in / max(mean_out, 1e-6))
-                tau = -math.log(min(ratio, 1e6))
+                mean_in, med_in, std_in = float(np.mean(flux1_2d)), float(np.median(flux1_2d)), float(np.std(flux1_2d))
+                mean_out, med_out, std_out = float(np.mean(flux2_2d)), float(np.median(flux2_2d)), float(np.std(flux2_2d))
+                ratio = max(1e-9, mean_in / max(mean_out, 1e-9))
+                tau = -math.log(min(ratio, 1e9))
                 ext_mag = -2.5 * math.log10(ratio)
-                snr = mean_in / max(std_out, 1e-6)
+                snr = mean_in / max(std_out, 1e-9)
+
+                rgb_block = ""
+                if lin1.ndim == 3 and lin2.ndim == 3 and lin1.shape[2] >= 3 and lin2.shape[2] >= 3:
+                    a_rgb = []
+                    for ch in range(3):
+                        r_ch = max(1e-9, float(np.mean(lin1[:, :, ch])) / max(float(np.mean(lin2[:, :, ch])), 1e-9))
+                        a_rgb.append(-2.5 * math.log10(r_ch))
+                    ebv = a_rgb[2] - a_rgb[1]  # B - G(V-proxy) color excess
+                    rgb_block = (
+                        f"\nMulti-Band Dust Reddening ({unit_tag}):\n"
+                        f"  A_R = {a_rgb[0]:+.4f} mag | A_G = {a_rgb[1]:+.4f} mag | A_B = {a_rgb[2]:+.4f} mag\n"
+                        f"  Color Excess E(B-V proxy): {ebv:+.4f} mag"
+                    )
+
                 summary = (
-                    f"=== Interstellar Extinction Analysis ===\n"
-                    f"Inside Nebula (Region 1):  Mean={mean_in:.2f}, Median={med_in:.2f}, Std={std_in:.2f}\n"
-                    f"Outside Nebula (Region 2): Mean={mean_out:.2f}, Median={med_out:.2f}, Std={std_out:.2f}\n"
+                    f"=== Interstellar Extinction ({unit_tag}) ===\n"
+                    f"Inside Nebula (Region 1):  Mean={mean_in:.4g}, Median={med_in:.4g}, Std={std_in:.4g}\n"
+                    f"Outside Nebula (Region 2): Mean={mean_out:.4g}, Median={med_out:.4g}, Std={std_out:.4g}\n"
                     f"Transmission Ratio (I_in / I_out): {ratio:.4f}\n"
-                    f"Optical Depth (tau): {tau:.4f}\n"
-                    f"Extinction (A_lambda): {ext_mag:+.4f} mag\n"
-                    f"Estimated SNR: {snr:.2f}"
+                    f"Optical Depth (tau):               {tau:.4f}\n"
+                    f"Extinction (A_lambda):             {ext_mag:+.4f} mag\n"
+                    f"Estimated SNR:                     {snr:.2f}"
+                    f"{rgb_block}"
                 )
                 self._last_analysis = {
                     "mode": "Extinction",
-                    "luma1": luma1,
-                    "luma2": luma2,
+                    "luma1": luma1_disp,
+                    "luma2": luma2_disp,
                     "label1": "Inside Nebula",
                     "label2": "Outside Nebula",
                 }
             elif self.parallax.isChecked():
-                # Brightness-weighted centroid in both epochs
-                def _centroid(arr):
-                    thresh = np.percentile(arr, 90)
-                    w = np.maximum(0.0, arr - thresh)
-                    total = float(np.sum(w))
-                    if total <= 1e-9:
-                        return arr.shape[1] / 2.0, arr.shape[0] / 2.0
-                    yy, xx = np.indices(arr.shape)
-                    return float(np.sum(xx * w) / total), float(np.sum(yy * w) / total)
-
-                x1, y1 = _centroid(luma1)
-                x2, y2 = _centroid(luma2)
-                dx, dy = x2 - x1, y2 - y1
+                psf1 = circular_aperture_psf_photometry(flux1_2d)
+                psf2 = circular_aperture_psf_photometry(flux2_2d)
+                dx, dy = psf2["xc"] - psf1["xc"], psf2["yc"] - psf1["yc"]
                 shift_px = math.hypot(dx, dy)
-                p_arcsec = (shift_px * self.plate_scale.value()) / 2.0
+                pscale = self.plate_scale.value()
+                p_arcsec = (shift_px * pscale) / 2.0
                 dist_pc = (1.0 / p_arcsec) if p_arcsec > 1e-6 else float("inf")
                 dist_ly = dist_pc * 3.26156 if math.isfinite(dist_pc) else float("inf")
+                fwhm_avg = 0.5 * (psf1["fwhm_px"] + psf2["fwhm_px"])
                 summary = (
-                    f"=== Stellar Parallax Analysis ===\n"
-                    f"Epoch 1 Centroid: ({x1:.2f}, {y1:.2f}) px\n"
-                    f"Epoch 2 Centroid: ({x2:.2f}, {y2:.2f}) px\n"
-                    f"Angular Shift: dx={dx:+.2f} px, dy={dy:+.2f} px (|dr|={shift_px:.3f} px)\n"
-                    f"Plate Scale: {self.plate_scale.value():.3f} arcsec/px\n"
-                    f"Parallax Angle (p): {p_arcsec:.5f} arcsec\n"
+                    f"=== Stellar Parallax (2D Gaussian PSF • {unit_tag}) ===\n"
+                    f"Epoch 1 Sub-Pixel Centroid: ({psf1['xc']:.3f}, {psf1['yc']:.3f}) px | FWHM={psf1['fwhm_px']:.2f} px\n"
+                    f"Epoch 2 Sub-Pixel Centroid: ({psf2['xc']:.3f}, {psf2['yc']:.3f}) px | FWHM={psf2['fwhm_px']:.2f} px\n"
+                    f"Seeing FWHM: {fwhm_avg:.2f} px ({fwhm_avg * pscale:.3f} arcsec)\n"
+                    f"Angular Shift: dx={dx:+.3f} px, dy={dy:+.3f} px (|dr|={shift_px:.4f} px)\n"
+                    f"Parallax Angle (p): {p_arcsec:.5f} arcsec (Scale: {pscale:.3f}\"/px)\n"
                     f"Estimated Distance: {dist_pc:.2f} pc ({dist_ly:.2f} light-years)"
                 )
                 self._last_analysis = {
                     "mode": "Parallax",
-                    "luma1": luma1,
-                    "luma2": luma2,
+                    "luma1": luma1_disp,
+                    "luma2": luma2_disp,
                     "label1": "Epoch 1",
                     "label2": "Epoch 2",
                 }
             else:
-                flux1 = float(np.sum(luma1))
-                flux2 = float(np.sum(luma2))
-                peak1, peak2 = float(np.max(luma1)), float(np.max(luma2))
-                ratio = max(1e-6, flux2 / max(flux1, 1e-6))
+                ap1 = circular_aperture_psf_photometry(flux1_2d)
+                ap2 = circular_aperture_psf_photometry(flux2_2d)
+                f1 = max(1e-9, ap1["flux"])
+                f2 = max(1e-9, ap2["flux"])
+                ratio = f2 / f1
                 delta_mag = -2.5 * math.log10(ratio)
-                py, px = np.unravel_index(int(np.argmax(luma2)), luma2.shape)
                 summary = (
-                    f"=== Supernova / Transient Photometry ===\n"
-                    f"Pre-Event Flux: {flux1:.2e} (Peak={peak1:.1f})\n"
-                    f"Event Flux:     {flux2:.2e} (Peak={peak2:.1f} at x={px}, y={py})\n"
+                    f"=== Supernova Aperture + Annular Sky Photometry ({unit_tag}) ===\n"
+                    f"Pre-Event Net Flux: {ap1['flux']:.4g} | Sky={ap1['sky_med']:.4g}±{ap1['sky_std']:.3g} | SNR={ap1['snr']:.1f}\n"
+                    f"Event Net Flux:     {ap2['flux']:.4g} | Sky={ap2['sky_med']:.4g}±{ap2['sky_std']:.3g} | SNR={ap2['snr']:.1f}\n"
+                    f"Source Centroid:    ({ap2['xc']:.2f}, {ap2['yc']:.2f}) px | FWHM={ap2['fwhm_px']:.2f} px (r_ap={ap2['r_ap']:.1f} px)\n"
                     f"Flux Ratio (F_event / F_base): {ratio:.4f}\n"
                     f"Brightness Change (Delta m):   {delta_mag:+.4f} mag"
                 )
                 self._last_analysis = {
                     "mode": "Supernova",
-                    "luma1": luma1,
-                    "luma2": luma2,
+                    "luma1": luma1_disp,
+                    "luma2": luma2_disp,
                     "label1": "Pre-Event",
                     "label2": "Event Frame",
                 }
