@@ -291,10 +291,14 @@ class EarthAtmosphere(QtWidgets.QWidget):
         self.atmo_visio_frame_layout.addWidget(placeholder)
         self.atmosphere_layout.addWidget(self.atmo_visio_frame, 3, 1, 1, 2)
 
-        # --- Recommendations Panel (+1/3 wider: ~415px) ---
+        # --- Recommendations Panel (+1/3 wider, flush right in fullscreen) ---
         self.sat_frame = QtWidgets.QGroupBox("Recommendations", self)
-        self.sat_frame.setMinimumWidth(380)
+        self.sat_frame.setMinimumWidth(390)
         self.sat_frame.setMaximumWidth(440)
+        self.sat_frame.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Preferred,
+            QtWidgets.QSizePolicy.Policy.Expanding,
+        )
         self.sat_frame_lay = QtWidgets.QVBoxLayout(self.sat_frame)
         self.satellite = QtWidgets.QComboBox(self)
         self.satellite.addItems([
@@ -315,9 +319,9 @@ class EarthAtmosphere(QtWidgets.QWidget):
 
         self.atmosphere_layout.setRowStretch(3, 1)
         self.atmosphere_layout.setColumnStretch(0, 0)
-        self.atmosphere_layout.setColumnStretch(1, 3)
-        self.atmosphere_layout.setColumnStretch(2, 3)
-        self.atmosphere_layout.setColumnStretch(3, 3)
+        self.atmosphere_layout.setColumnStretch(1, 1)
+        self.atmosphere_layout.setColumnStretch(2, 1)
+        self.atmosphere_layout.setColumnStretch(3, 0)
 
         # Connections
         self.atmo_source.currentIndexChanged.connect(self._on_source_change)

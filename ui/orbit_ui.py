@@ -20,10 +20,21 @@ from methods.plot import Plot, mount_graph_in_frame
 class OrbitalMotion(QtWidgets.QWidget):
     """Orbit analysis tab with textured 2D/3D globe, Maneuvers, Zonal Harmonics, Drag+Oblateness & PDF viewer."""
 
+    SATELLITE_PROFILES = {
+        "Femto (0.001 m^2, <0.1 kg)": {"area": 0.001, "mass": 0.08, "prop": "Passive / drag-sail only", "shield": "Minimal shielding"},
+        "Nano/Pico (0.01:0.04 m^2, ~1:10 kg)": {"area": 0.025, "mass": 4.0, "prop": "Cold-gas / MEMS electrospray", "shield": "1.5–2 mm Al COTS"},
+        "Micro (0.25 m^2, 10~100 kg)": {"area": 0.25, "mass": 50.0, "prop": "Hall / green monopropellant", "shield": "2–3 mm Al"},
+        "Mini (1 m^2, 100~500 kg)": {"area": 1.0, "mass": 250.0, "prop": "Hydrazine / Hall-effect thruster", "shield": "3–4 mm Al"},
+        "Small (>500 kg)": {"area": 2.5, "mass": 600.0, "prop": "Monopropellant + electric station-keeping", "shield": "4 mm Al + redundant avionics"},
+        "Medium (500~1000 kg)": {"area": 4.5, "mass": 800.0, "prop": "Bipropellant / high-Isp electric", "shield": "Rad-hardened bus"},
+        "Large (>1000 kg)": {"area": 12.0, "mass": 2500.0, "prop": "Bipropellant main engine + RCS", "shield": "Full rad-hard & MMOD Whipple shield"},
+    }
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.current_graph = None
         self._last_plot_factory = None
+        self._last_orbit_report: str = ""
         self._worker: BackgroundTask | None = None
         self._build_ui()
         Translate.retranslateUi(self)
@@ -249,10 +260,14 @@ class OrbitalMotion(QtWidgets.QWidget):
         self.orbit_webengine_layout.addWidget(placeholder)
         self.orbit_main_layout.addWidget(self.orbit_visio_frame, 2, 1, 1, 1)
 
-        # --- Recommendations & Orbital Details Panel (+1/3 wider) ---
-        self.orbit_sat_frame = QtWidgets.QGroupBox("Recommendations & Orbital Details", self)
-        self.orbit_sat_frame.setMinimumWidth(380)
+        # --- Recommendations & Orbital Details Panel (+1/3 wider, flush right in fullscreen) ---
+        self.orbit_sat_frame = QtWidgets.QGroupBox("Recommendations && Orbital Details", self)
+        self.orbit_sat_frame.setMinimumWidth(390)
         self.orbit_sat_frame.setMaximumWidth(440)
+        self.orbit_sat_frame.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Preferred,
+            QtWidgets.QSizePolicy.Policy.Expanding,
+        )
         self.orbitsat_frame_lay = QtWidgets.QVBoxLayout(self.orbit_sat_frame)
         self.orbitsatellite = QtWidgets.QComboBox(self)
         self.orbitsatellite.addItems([
@@ -272,8 +287,8 @@ class OrbitalMotion(QtWidgets.QWidget):
 
         self.orbit_main_layout.setRowStretch(2, 1)
         self.orbit_main_layout.setColumnStretch(0, 0)
-        self.orbit_main_layout.setColumnStretch(1, 4)
-        self.orbit_main_layout.setColumnStretch(2, 3)
+        self.orbit_main_layout.setColumnStretch(1, 1)
+        self.orbit_main_layout.setColumnStretch(2, 0)
 
         # Signals
         self.drag_oblateness.currentIndexChanged.connect(self._update_input_visibility)
@@ -281,6 +296,7 @@ class OrbitalMotion(QtWidgets.QWidget):
         self.semi_ecc.currentIndexChanged.connect(self._update_input_visibility)
         self.d2_3.currentIndexChanged.connect(self._update_input_visibility)
         self.maneuver_type.currentIndexChanged.connect(self._update_input_visibility)
+        self.orbitsatellite.currentIndexChanged.connect(self._on_satellite_class_changed)
         self.orbit_result_butt.clicked.connect(lambda: self._run_action("result"))
         self.orbit_plot_butt.clicked.connect(lambda: self._run_action("plot"))
         self.orbit_save.clicked.connect(lambda: self._run_action("paper"))
@@ -439,6 +455,108 @@ class OrbitalMotion(QtWidgets.QWidget):
             widget = self._last_plot_factory()
             self.current_graph = mount_graph_in_frame(self.orbit_visio_frame, widget)
 
+    def _build_satellite_recommendation(self, sat_class: str) -> str:
+        prof = self.SATELLITE_PROFILES.get(sat_class)
+        if prof is None:
+            return ""
+
+        s_a = float(self.semi_major.value())
+        ecc = float(self.ecc.value())
+        inc = float(self.inclination.value())
+        area = float(self.area.value())
+        mass = float(self.mass.value())
+        max_j = orbit.perturbation.ZONAL_PRESETS.get(self.zonal_combo.currentText(), 4)
+
+        re_km = 6378.137
+        hp = max(0.0, s_a * (1.0 - ecc) - re_km)
+        ha = max(0.0, s_a * (1.0 + ecc) - re_km)
+        mean_alt = max(0.0, s_a - re_km)
+
+        # Orbit regime classification
+        if ha < 400.0:
+            regime = "VLEO (Very Low Earth Orbit — Severe Drag)"
+        elif ha <= 2000.0:
+            regime = "LEO (Low Earth Orbit)"
+        elif abs(mean_alt - 35786.0) < 400.0 and ecc < 0.05:
+            regime = "GEO (Geostationary Orbit)"
+        elif ha <= 35786.0:
+            regime = "MEO (Medium Earth Orbit)"
+        else:
+            regime = "HEO / Super-Synchronous Orbit"
+
+        # Ballistic coefficient Bc = m / (Cd * A)
+        bc = mass / max(1e-6, 2.2 * area)
+        if hp < 350.0:
+            drag_advice = "Critical atmospheric drag: active thrust make-up mandatory; rapid deorbit (<months)."
+        elif hp < 550.0:
+            drag_advice = "High-to-moderate drag: schedule periodic reboost burns; complies naturally with 5-yr deorbit rule."
+        elif hp < 850.0:
+            drag_advice = "Low drag: multi-year lifetime; include an end-of-life deorbit thruster or drag sail."
+        else:
+            drag_advice = "Negligible aerodynamic drag: solar radiation pressure & third-body perturbations dominate."
+
+        # Live zonal secular drift rates
+        secular = orbit.perturbation.zonal_secular_rates(s_a, ecc, inc, max_j=max_j)
+        zonal_notes = []
+        if secular["is_sso"]:
+            zonal_notes.append("Sun-Synchronous regime (dΩ/dt ≈ +0.986°/day) — ideal for optical/EO payloads.")
+        if secular["is_critical_inc"]:
+            zonal_notes.append("Critical inclination (frozen apogee, dω/dt ≈ 0) — ideal for Molniya/comms dwell.")
+        if not zonal_notes:
+            zonal_notes.append(
+                f"Nodal precession dΩ/dt = {secular['raan_deg_day']:+.3f}°/day, "
+                f"apsidal drift dω/dt = {secular['argp_deg_day']:+.3f}°/day."
+            )
+
+        # Debris congestion assessment
+        if 400.0 <= hp <= 950.0:
+            debris_advice = "High LEO debris density shell (400–950 km): enable conjunction screening & collision-avoidance Δv budget."
+        elif abs(mean_alt - 35786.0) < 400.0:
+            debris_advice = "GEO protected ring: reserve graveyard-orbit disposal Δv (~11 m/s for +300 km)."
+        else:
+            debris_advice = "Moderate-to-low cataloged debris flux; standard conjunction monitoring sufficient."
+
+        # Estimated natural lifetime in LEO
+        life_line = ""
+        if 150.0 <= mean_alt <= 850.0:
+            try:
+                days = orbit.lifetime.CalassicalLifetime(mass, area, mean_alt).std_density_lifetime(mean_alt)
+                life_line = f"Est. Natural Lifetime (Std Atm): ~{days} days ({days / 365.25:.2f} yr)\n"
+            except Exception:
+                life_line = ""
+
+        return (
+            f"=== Satellite Class Orbital Recommendation ===\n"
+            f"Class:            {sat_class}\n"
+            f"Mass / Area / Bc: {mass:.2f} kg | {area:.4g} m² | Bc = {bc:.1f} kg/m²\n"
+            f"Orbit Regime:     {regime}\n"
+            f"Perigee / Apogee: {hp:.1f} km / {ha:.1f} km (i = {inc:.2f}°, e = {ecc:.5f})\n"
+            f"{life_line}"
+            f"Propulsion Class: {prof['prop']}\n"
+            f"Protection:       {prof['shield']}\n"
+            f"Drag Guidance:    {drag_advice}\n"
+            f"Oblateness (J2+): {zonal_notes[0]}\n"
+            f"Debris Safety:    {debris_advice}"
+        )
+
+    def _set_orbit_report(self, report_text: str):
+        """Display the active orbital report alongside any selected satellite-class recommendation."""
+        self._last_orbit_report = report_text.strip()
+        sat = self.orbitsatellite.currentText()
+        rec = self._build_satellite_recommendation(sat)
+        if self._last_orbit_report and rec:
+            self.orbitstext.setText(f"{self._last_orbit_report}\n\n{rec}")
+        else:
+            self.orbitstext.setText(self._last_orbit_report or rec)
+
+    def _on_satellite_class_changed(self):
+        sat = self.orbitsatellite.currentText()
+        prof = self.SATELLITE_PROFILES.get(sat)
+        if prof is not None:
+            self.area.setValue(prof["area"])
+            self.mass.setValue(prof["mass"])
+        self._set_orbit_report(self._last_orbit_report)
+
     def _run_action(self, action: str):
         self.config = self._load_config()
         dark = self.config["Config1"].get("darkmode", "True") == "True"
@@ -505,7 +623,7 @@ class OrbitalMotion(QtWidgets.QWidget):
                     res = orbit.manuver.OrbitalManeuver.phasing_maneuver(s_a, d_ang, per, mass, isp_val)
 
                 self.orbit_out_data.setText(res["summary"])
-                self.orbitstext.setText(res["report"])
+                self._set_orbit_report(res["report"])
                 if action == "plot":
                     self._last_plot_factory = lambda: Plot.maneuver(
                         res, out="widget", dark=dark, title=res["summary"], name="maneuver",
@@ -532,7 +650,7 @@ class OrbitalMotion(QtWidgets.QWidget):
                     def _on_pert_done(res, elapsed):
                         self._set_busy(False)
                         self.orbit_out_data.setText(res["summary"])
-                        self.orbitstext.setText(res["report"])
+                        self._set_orbit_report(res["report"])
                         if action == "plot":
                             self._last_plot_factory = lambda: Plot.perturbation(
                                 res, out="widget", dark=dark, title=res["mode"], name="perturbation",
@@ -570,7 +688,7 @@ class OrbitalMotion(QtWidgets.QWidget):
                         drag, rarp = res
                         days = drag[4] / 86400.0
                         self.orbit_out_data.setText(f"Detailed RK4 drag propagated: {days:.2f} days")
-                        self.orbitstext.setText(
+                        self._set_orbit_report(
                             f"RK4 Integration Steps: {len(drag[0])}\nSimulated Duration: {days:.2f} days"
                         )
                         if action == "plot":
@@ -600,7 +718,7 @@ class OrbitalMotion(QtWidgets.QWidget):
                 if life_sub == "Simplified SA":
                     days = calc.sfu_lifetime(gmi_val, sfu_val)
                     self.orbit_out_data.setText(f"{days} days to reach 100 km (Solar Activity model)")
-                    self.orbitstext.setText(
+                    self._set_orbit_report(
                         f"Initial Altitude: {height:.1f} km\nMass: {mass} kg\nArea: {area} m²\n"
                         f"F10.7: {sfu_val} sfu | Ap: {gmi_val}\nEstimated Lifetime: {days} days ({days / 365.25:.2f} yrs)"
                     )
@@ -608,7 +726,7 @@ class OrbitalMotion(QtWidgets.QWidget):
                 else:
                     days = calc.std_density_lifetime(height)
                     self.orbit_out_data.setText(f"{days} days to reach 100 km (Standard Atmosphere)")
-                    self.orbitstext.setText(
+                    self._set_orbit_report(
                         f"Initial Altitude: {height:.1f} km\nMass: {mass} kg\nArea: {area} m²\n"
                         f"Estimated Lifetime: {days} days ({days / 365.25:.2f} yrs)"
                     )
@@ -623,11 +741,10 @@ class OrbitalMotion(QtWidgets.QWidget):
 
             # --- Debris Mode ---
             if main_mode == "Debris":
-                if action == "result":
-                    summary, details = orbit.debris.Debris.deb_info(r_p, r_a)
-                    self.orbit_out_data.setText(summary)
-                    self.orbitstext.setText("\n".join(details) if details else summary)
-                elif action == "plot":
+                summary, details = orbit.debris.Debris.deb_info(r_p, r_a)
+                self.orbit_out_data.setText(summary)
+                self._set_orbit_report("\n".join(details) if details else summary)
+                if action == "plot":
                     mode_23 = "3D" if "3D" in d23 else "2D"
                     self._last_plot_factory = lambda: orbit.debris.Debris.deb_plot(
                         r_p, r_a, ria, tru, arg, inc, per, dpi,
@@ -639,23 +756,22 @@ class OrbitalMotion(QtWidgets.QWidget):
             # --- Groundtrack Mode ---
             elif main_mode == "Groundtrack":
                 is_rv = "RV" in d23
-                if action == "result":
-                    if is_rv:
-                        info = orbit.visual.Visual.extract_info(r_vec, v_vec)
-                        self.orbit_out_data.setText("RV Orbital Elements Computed")
-                        self.orbitstext.setText(info)
-                    else:
-                        gt = orbit.groundtrack.GroundTrack().fromClassic(dt, r_p, r_a, ria, tru, arg, inc, per, dpi)
-                        self.orbit_out_data.setText(
-                            f"Period: {gt['period'] / 60.0:.2f} min  |  Apogee: {r_a - 6378:.1f} km  |  Perigee: {r_p - 6378:.1f} km"
-                        )
-                        self.orbitstext.setText(
-                            f"Semi-Major Axis: {s_a:.2f} km\nEccentricity: {ecc:.6f}\n"
-                            f"Inclination: {inc:.3f} deg\nRAAN: {ria:.3f} deg\n"
-                            f"Arg of Perigee: {arg:.3f} deg\nTrue Anomaly: {tru:.3f} deg\n"
-                            f"Orbital Period: {gt['period']:.2f} s ({gt['period'] / 60.0:.2f} min)\n"
-                        )
-                elif action == "plot":
+                if is_rv:
+                    info = orbit.visual.Visual.extract_info(r_vec, v_vec)
+                    self.orbit_out_data.setText("RV Orbital Elements Computed")
+                    self._set_orbit_report(info)
+                else:
+                    gt = orbit.groundtrack.GroundTrack().fromClassic(dt, r_p, r_a, ria, tru, arg, inc, per, dpi)
+                    self.orbit_out_data.setText(
+                        f"Period: {gt['period'] / 60.0:.2f} min  |  Apogee: {r_a - 6378:.1f} km  |  Perigee: {r_p - 6378:.1f} km"
+                    )
+                    self._set_orbit_report(
+                        f"Semi-Major Axis: {s_a:.2f} km\nEccentricity: {ecc:.6f}\n"
+                        f"Inclination: {inc:.3f} deg\nRAAN: {ria:.3f} deg\n"
+                        f"Arg of Perigee: {arg:.3f} deg\nTrue Anomaly: {tru:.3f} deg\n"
+                        f"Orbital Period: {gt['period']:.2f} s ({gt['period'] / 60.0:.2f} min)"
+                    )
+                if action == "plot":
                     if is_rv:
                         self._last_plot_factory = lambda: orbit.visual.Visual.orbitTrace(
                             date=dt, r=r_vec, v=v_vec, n_periods=per, curve_d=dpi,
@@ -672,18 +788,17 @@ class OrbitalMotion(QtWidgets.QWidget):
             # --- Propagate Mode ---
             elif main_mode == "Propagate":
                 is_rv = "RV" in d23
-                if action == "result":
-                    if is_rv:
-                        info = orbit.visual.Visual.extract_info(r_vec, v_vec)
-                        self.orbit_out_data.setText("Real-Time Propagation Ready (RV)")
-                        self.orbitstext.setText(info)
-                    else:
-                        gt = orbit.groundtrack.GroundTrack().fromClassic(dt, r_p, r_a, ria, tru, arg, inc, per, dpi)
-                        self.orbit_out_data.setText(f"Real-Time Propagation Ready — Period {gt['period'] / 60.0:.2f} min")
-                        self.orbitstext.setText(
-                            f"Points: {len(gt['coordinates'][0])}\nPeriod: {gt['period']:.1f} s\nReal-time step: {gt['delay']:.1f} s/point"
-                        )
-                elif action == "plot":
+                if is_rv:
+                    info = orbit.visual.Visual.extract_info(r_vec, v_vec)
+                    self.orbit_out_data.setText("Real-Time Propagation Ready (RV)")
+                    self._set_orbit_report(info)
+                else:
+                    gt = orbit.groundtrack.GroundTrack().fromClassic(dt, r_p, r_a, ria, tru, arg, inc, per, dpi)
+                    self.orbit_out_data.setText(f"Real-Time Propagation Ready — Period {gt['period'] / 60.0:.2f} min")
+                    self._set_orbit_report(
+                        f"Points: {len(gt['coordinates'][0])}\nPeriod: {gt['period']:.1f} s\nReal-time step: {gt['delay']:.1f} s/point"
+                    )
+                if action == "plot":
                     if is_rv:
                         self._last_plot_factory = lambda: orbit.visual.Visual.orbitMonitoring(
                             date=dt, r=r_vec, v=v_vec, n_periods=per, curve_d=max(dpi, 60),

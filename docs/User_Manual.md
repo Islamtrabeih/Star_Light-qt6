@@ -1,120 +1,143 @@
-# Star-Light v2.0.0 — User Manual
+<p align="center">
+  <img src="../paints/star_Layer.png" alt="Star-Light Banner" width="380" />
+</p>
 
-Welcome to **Star-Light**, an astronomical forecasting, orbital mechanics, real-time TLE satellite tracking, and image analysis desktop suite built with **PyQt6**, **PyQtGraph**, and **NumPy**.
+<h1 align="center">Star-Light User Manual</h1>
 
----
-
-## 1. Quick Start & Installation
-
-### Requirements
-- Python **3.10+**
-- Only **3 required packages**: `PyQt6`, `pyqtgraph`, `numpy`
-
-### Install & Run
-```bash
-# Linux / macOS
-./install.sh
-source .venv/bin/activate
-python3 main.py
-
-# Or manually with pip
-pip install -r requirements.txt
-python3 main.py
-```
-
-On Windows, run `install.bat` and then `.venv\Scripts\python main.py`.
+<p align="center">
+  <b>Version 2.0.0</b> &bull; Upper Atmosphere, Space Weather, Astrodynamics, Real-Time TLE Tracking &amp; Astronomical Image Analysis Suite<br/>
+  <i>Pure PyQt6 &bull; PyQtGraph &bull; NumPy</i>
+</p>
 
 ---
 
-## 2. Startup Flow: Splash Screen, SHA-256 Check & Monthly Events
+## Table of Contents
+1. [Installation, Startup & Integrity Verification](#1-installation-startup--integrity-verification)
+2. [Earth Atmosphere Module](#2-earth-atmosphere-module)
+3. [Solar Activity & Space-Weather Module](#3-solar-activity--space-weather-module)
+4. [Orbit Module (3D Globe, Perturbations & Maneuvers)](#4-orbit-module-3d-globe-perturbations--maneuvers)
+5. [Live Satellite Real-Time TLE Tracker](#5-live-satellite-real-time-tle-tracker)
+6. [Astronomical Image Processing](#6-astronomical-image-processing)
+7. [Preferences, PDF Reports & Notifications](#7-preferences-pdf-reports--notifications)
+8. [Crash Explanation, Error Diagnostics & Recovery Guide](#8-crash-explanation-error-diagnostics--recovery-guide)
 
-1. **Theme-Matched Splash Screen**: Displays the `Star_Light` banner in your active Dark or Light theme and verifies required directories plus **SHA-256 checksums** (`checksums.json`) for every static file in the project.
-   - If any file was modified or removed, a warning dialog lists the differences and lets you **Abort** or **Ignore** and continue.
-   - You can also run checksum verification anytime via **Help → Verify Project Checksums**, or from the terminal with `python3 -m methods.integrity --verify`.
-2. **Monthly Astronomical Events Popup**: After the main window opens, Star-Light asynchronously fetches the current month's celestial events (meteor showers, moon phases, eclipses, oppositions, conjunctions) from [SeaSky.org](https://www.seasky.org/astronomy/astronomy-calendar-current.html) and caches them locally for offline access. Reopen anytime via **Help → Monthly Astronomical Events**.
-
----
-
-## 3. Atmosphere Tab
-
-Forecasts Earth's upper atmosphere (`100–1000 km`) using a cached **NRLMSISE-00** model driven by solar/geomagnetic indices (`data/Index_Data.csv`), or forecasts any custom **Manual CSV** time series.
-
-- **Properties**: Density (`g/cm³`), Temperature (`K`), Atomic Oxygen, Oxygen, Atomic Nitrogen, Nitrogen, Helium, Hydrogen, Argon.
-- **Inputs**: Date (`Year`, `Month`), Altitude (`100–1000 km`), Latitude & Longitude.
-- **Forecasting Method**: Selected in **Edit → Preferences** (`T.S.E`, `ARIMA`, `SARIMA`, `LSTM`) and reflected live in the method badge & parameter bar (`Itr` for T.S.E; `p, d, q` for ARIMA; `p,d,q,P,D,Q,s` for SARIMA; `W, H, Ep` for LSTM).
-- **Actions**:
-  - **Result**: Computes the forecast in a background thread and populates the data table.
-  - **Plot**: Renders an interactive PyQtGraph time-series chart with crosshair readout, zoom range slider (`6M`, `1Y`, `5Y`, `All`), Reset (`↺`), and PNG export (`⤓ PNG`).
-  - **Decompose / Correlation** *(Manual CSV mode)*: 4-panel seasonal decomposition and vectorized ACF/PACF stem plots.
-  - **Paper**: Generates a PDF report and displays it directly inside the graph panel with `← Graph`, `−`, `⤢ Fit`, `+`, `⎙ Print`, and `⤓ PDF` controls.
-  - **Recommendations**: Select a satellite size class (Femto through Large) to compute orbital drag/atomic-oxygen/thermal risk indices and shielding recommendations.
+> **In-App & Printable PDF Edition:** Open **Help → User Manual** inside Star-Light or view [`paints/Manual.pdf`](../paints/Manual.pdf).
 
 ---
 
-## 4. Solar Activity Tab
+## 1. Installation, Startup & Integrity Verification
 
-Forecasts **Sunspot Number (SSN)**, **F10.7 Solar Radio Flux**, **Total Solar Irradiance (1 AU)**, and **Coronal Mass Ejections (CME)** (`Central PA`, `MPA`, `Width`, `20R Speed`, `Linear Speed`).
+Star-Light requires only **3 third-party Python packages** (`PyQt6`, `pyqtgraph`, `numpy`) plus Python 3.10+.
 
-- Switch between `monthly` and `daily` timelines in **Edit → Preferences**.
-- Supports all 4 forecasting methods (`T.S.E`, `ARIMA`, `SARIMA`, `LSTM`), interactive PyQtGraph charts, satellite summaries, and embedded **Paper** PDF reports.
-
----
-
-## 5. Orbit Tab
-
-Provides five complete astrodynamics workflows:
-
-### 5.1 Debris Proximity
-- Screens `data/Debris.csv` for tracked objects within ±5 km of your satellite's semi-major axis.
-- Plot in **2D** (equirectangular Earth map `paints/earth.jpg`) or **3D** (textured Earth sphere — drag to rotate, scroll to zoom).
-
-### 5.2 Groundtrack (2D & 3D)
-- Supports **Classic Orbital Elements** (`a`, `e`, `i`, `Ω`, `ω`, `ν`) or **State Vectors (`R`, `V`)** with J2 secular precession.
-- Switch between `2D Classic`, `3D Classic`, `2D RV`, and `3D RV`.
-
-### 5.3 Propagate
-- Real-time animated playback of the computed groundtrack or 3D textured globe at `1x (Real)` orbital speed (with optional `10x`, `60x`, `300x` playback multipliers and Pause/Play `⏸`/`▶`).
-
-### 5.4 Lifetime / Perturbations
-- **Drag**:
-  - *Simplified std*: Standard barometric exponential atmosphere decay to 100 km.
-  - *Simplified SA*: Solar Flux (`F10.7`) & Geomagnetic Index (`Ap`) lifetime model.
-  - *Detailed*: Full numerical RK4 atmospheric drag trajectory & apogee/perigee decay.
-- **Oblateness (Zonal Harmonics)**:
-  - Choose harmonic order: **J2 Only**, **J2 + J3**, **J2 + J3 + J4**, or **Full J2–J6**.
-  - Computes analytical secular drift rates ($\dot{\Omega}$, $\dot{\omega}$, $\dot{M}_0$), Sun-Synchronous and Critical Inclination checks, $J_3$ eccentricity oscillation, and 4-panel RK4 orbital evolution plots.
-- **Drag + Oblateness**:
-  - Simultaneously integrates **Atmospheric Drag + Earth Zonal Harmonics ($J_2$–$J_6$)** via RK4 to show coupled orbital decay alongside nodal regression and apsidal precession.
-
-### 5.5 Maneuver
-- **Hohmann Transfer**: Optimal 2-burn coplanar transfer between $r_1$ and $r_2$ with $\Delta v_1, \Delta v_2$, transfer duration, and Tsiolkovsky propellant estimate.
-- **Bi-Elliptic Transfer**: 3-burn transfer via intermediate apoapsis $r_b$ with automatic Hohmann $\Delta v$ comparison.
-- **Plane Change**: Pure inclination change ($r_1 = r_2$) or minimum-$\Delta v$ combined Hohmann + apogee plane change ($r_1 \ne r_2$).
-- **Phasing Rendezvous**: Multi-revolution phasing orbit to close phase angle $\Delta\theta$.
+- **Linux / macOS:**
+  ```bash
+  ./install.sh
+  .venv/bin/python main.py
+  ```
+- **Windows:**
+  ```bat
+  install.bat
+  .venv\Scripts\python main.py
+  ```
+- **Startup Splash & SHA-256 Integrity Check:** On launch, the theme-matched splash screen verifies project directories and every tracked file against `checksums.json` (SHA-256).
+- **Monthly Astronomical Events:** Automatically fetches the current month's celestial events from `seasky.org` with offline caching (`temp/astro_events_cache.json`). Re-open anytime via **Help → Monthly Astronomical Events**.
 
 ---
 
-## 6. Live Satellite Tab (Real-Time TLE Tracker)
+## 2. Earth Atmosphere Module
 
-- Tracks satellites live at **1x real-time orbital speed** synchronized to UTC using NORAD **Two-Line Elements (TLE)**, J2 secular precession, and IAU-1982 GMST Earth rotation.
-- Select from built-in TLE presets (**ISS**, **Hubble**, **NOAA-19**, **Sentinel-2A**, **GPS**, **Molniya**, **GEO**) or paste any custom **TLE Line 1 / Line 2** and click **Track TLE**.
-- Toggle between **2D Earth Map** (with solar day/night terminator and ground visibility footprint) and **3D Textured Globe** (drag to rotate, scroll to zoom, or enable **Lock Globe** to follow the satellite).
-- Live scrolling PyQtGraph telemetry plots display instantaneous Altitude (km) and Orbital Speed (km/s).
+Computes upper-atmosphere composition from **100 km to 1000 km** via the embedded **NRLMSISE-00** model, historical observations (1965–present), and multi-method time-series forecasting.
 
----
+![Atmosphere Tab — Annotated UI Walkthrough](../paints/manual/fig1_atmosphere.png)
+*Figure 1 — Atmosphere Tab annotated walkthrough (arrows 1–8 highlight every control, forecast curve, overview range slider, and recommendation zone).*
 
-## 7. Image Processing Tab
-
-Equal-width dual interactive zoom/pan/crop image viewers (`Region 1` and `Region 2`) supporting:
-- **Extinction**: Drag to crop inside vs outside a nebula to compute flux ratio, optical depth $\tau$, extinction $A_\lambda$ (mag), and SNR.
-- **Parallax**: Computes brightness-weighted star centroids across two epochs, pixel shift, parallax angle (arcsec), and distance in parsecs / light-years.
-- **Supernova**: Differential photometry ($\Delta m$) and transient peak location between pre-event and event frames.
-- **Plot**: Displays comparative PyQtGraph luminance histograms.
+- **Properties:** Density (`g/cm³`), Temperature (`K`), Atomic Oxygen (`O`), Molecular Oxygen (`O₂`), Atomic Nitrogen (`N`), Molecular Nitrogen (`N₂`), Helium (`He`), Hydrogen (`H`), and Argon (`Ar`).
+- **Original vs. Manual CSV:** Select `Manual` to load any CSV file (Column 1 = Date, Column 2+ = Value), configure Seasonality & Steps, and run **Decompose** or **Correlation (ACF / PACF)**.
+- **Forecasting Methods (Edit → Preferences):**
+  - `T.S.E` — 3-stage vectorized pure-NumPy Holt-Winters optimizer (full vectorized grid + local zoom + scale-invariant Nelder-Mead).
+  - `ARIMA` / `SARIMA` — Pure-NumPy autoregressive / seasonal forecasters.
+  - `LSTM` — Neural sequence forecaster (PyTorch-accelerated when installed, with a fast built-in vectorized NumPy fallback).
+- **Satellite Recommendations:** Choose a spacecraft class (`Femto` to `Large`) to compute drag exposure index, atomic oxygen flux, thermal regime, and material/shielding guidance.
 
 ---
 
-## 8. Preferences, Themes & Notifications
+## 3. Solar Activity & Space-Weather Module
 
-- Open **Edit → Preferences** to switch between **Dark Mode** and **Light Mode**, widget style, font family/size, forecasting method (`T.S.E`, `ARIMA`, `SARIMA`, `LSTM`), and Solar timeline (`monthly` / `daily`). Changes apply immediately without restarting.
-- Heavy background tasks automatically display a completion toast popup and desktop notification when finished.
-- Export active data tables via **File → Save as ... → CSV / TXT** and export any active chart via **File → Export → Graph (PNG)**.
+Forecasts space-weather indices driving thermospheric heating, orbital drag, and spacecraft charging:
+
+- **Metrics:** Sunspot Number (**SSN**), 10.7 cm Radio Flux (**F10.7**), Total Solar **Irradiance** (with inclination projection), and **CME** properties (`Central PA`, `MPA`, `Width`, `20R Speed`, `Linear Speed`).
+- **Timelines:** Switch between `monthly` and `daily` resolution in **Edit → Preferences**.
+- **Space-Weather Recommendations:** Select a satellite class to generate shielding, solar-array margin, and storm-mitigation guidance tailored to the active metric.
+- **Export:** Save tabular results via **File → Save as ... (CSV / TXT)** or generate an embedded PDF report with **Paper**.
+
+---
+
+## 4. Orbit Module (3D Globe, Perturbations & Maneuvers)
+
+![Orbit Tab — Annotated 3D Globe & Controls](../paints/manual/fig2_orbit.png)
+*Figure 2 — Orbit Tab annotated walkthrough rendering a 3D orbital groundtrack wrapped around the shaded Blue Marble Earth sphere (`paints/earth.jpg`), alongside orbital parameters and Satellite Class Recommendations.*
+
+- **Groundtrack & Propagate (2D / 3D, Classic COE or R/V):**
+  - 2D maps render over `paints/earth.jpg` with antimeridian split handling.
+  - 3D renders an interactive, mouse-rotatable shaded Earth sphere (drag to rotate, scroll to zoom).
+  - **Propagate** plays real-time `1x` orbital motion (with `10x`, `60x`, `300x` speed warp).
+- **Debris Screening:** Identifies cataloged debris objects within `±5 km` of your semi-major axis and displays them in 2D or 3D.
+- **Lifetime / Perturbations:**
+  - **Drag:** Simplified Standard Atmosphere, Simplified Solar Activity (`F10.7` / `Ap`), or Detailed RK4 numerical decay.
+  - **Oblateness (Zonal Harmonics):** Select `J2 Only`, `J2 + J3`, `J2 + J3 + J4`, or `Full J2–J6` (WGS-84 / EGM96) to compute analytical secular rates (`dΩ/dt`, `dω/dt`, Sun-Synchronous & Critical Inclination flags, J3 eccentricity oscillation) and a linked 4-panel RK4 evolution chart (Altitude/SMA, Eccentricity, RAAN, Argument of Perigee).
+  - **Drag + Oblateness:** Simultaneous RK4 propagation combining atmospheric drag and Earth zonal harmonics to evaluate coupled altitude decay and orbital plane precession.
+- **Maneuver Planner:**
+  - **Hohmann Transfer**, **Bi-Elliptic Transfer**, **Plane Change** (pure inclination or combined Hohmann + apogee inclination burn), and **Phasing Rendezvous**.
+  - Reports individual burn `Δv`, total `Δv`, transfer duration, Tsiolkovsky propellant mass (`Isp`), and 2D orbit geometry with burn markers.
+- **Satellite Class Recommendations:** Choosing a class in **Recommendations & Orbital Details** automatically fills representative `Mass` and `Area` values and outputs regime classification (`VLEO/LEO/MEO/GEO/HEO`), ballistic coefficient, natural lifetime estimate, live J2 secular drift, propulsion class, and debris-shell safety guidance.
+
+---
+
+## 5. Live Satellite Real-Time TLE Tracker
+
+![Live Satellite Tab — Annotated Real-Time 1x TLE Tracker](../paints/manual/fig3_live_satellite.png)
+*Figure 3 — Live Satellite Tab annotated walkthrough tracking ISS (ZARYA) in real time with solar terminator, visibility footprint, UTC telemetry, and live Altitude & Speed graphs.*
+
+- Propagates NORAD **Two-Line Elements (TLE)** at exact `1x` real-time orbital speed synced to UTC with J2 secular perturbations and IAU-1982 GMST Earth rotation.
+- Includes built-in presets (`ISS`, `Hubble`, `NOAA-19`, `Sentinel-2A`, `GPS`, `Molniya`, `GEO`) plus custom 2-line TLE entry (**Track TLE**).
+- Switch seamlessly between **2D Earth Map** (with solar terminator & visibility footprint) and **3D Textured Globe** (with **Lock Globe** tracking), and capture snapshots via **Save Live PNG**.
+
+---
+
+## 6. Astronomical Image Processing
+
+![Image Processing Tab — Annotated Interstellar Extinction & Histogram](../paints/manual/fig4_image_processing.png)
+*Figure 4 — Image Processing Tab annotated walkthrough performing Interstellar Extinction photometry across equal-width Region 1 and Region 2 nebula crops with overlaid luminance histograms.*
+
+- **Interstellar Extinction:** Crop a dusty nebula interior (Region 1) and clean background sky (Region 2) to calculate transmission ratio, optical depth (`τ`), extinction (`A_λ` mag), SNR, and overlaid luminance histograms.
+- **Stellar Parallax:** Compare two 6-month baseline frames with a user-defined plate scale (`arcsec/px`) to derive centroid shift, parallax angle, and distance in parsecs and light-years.
+- **Supernova Photometry:** Compare pre-outburst and outburst frames (with optional sky reference) to compute flux ratio and magnitude difference (`Δm`).
+
+---
+
+## 7. Preferences, PDF Reports & Notifications
+
+- **Edit → Preferences:** Toggle Dark / Light mode, select the global forecasting method (`T.S.E`, `ARIMA`, `SARIMA`, `LSTM`), set monthly/daily solar timeline, and customize Qt style and font size.
+- **Embedded PDF Reports (`Paper`):** Generates a PDF using pure PyQt6 `QPdfWriter` and previews it directly inside the graph pane with zoom (`−`, `Fit`, `+`), print, save, and `← Graph` controls.
+- **Background Execution & Notifications:** Long computations run in background threads (`QThread`) and display a compact theme-matched completion notification popup when finished.
+
+---
+
+## 8. Crash Explanation, Error Diagnostics & Recovery Guide
+
+> **Quick First Aid:** If calculations appear stale or inconsistent after editing preferences, click **Edit → Clear Cache** or restart via **File → Restart**. Always launch Star-Light from the project root directory so relative paths (`paints/`, `data/`, `ui/`) resolve cleanly.
+
+| Symptom / Error Message | Root Cause | Solution / Recovery Steps |
+|---|---|---|
+| **Startup Splash:** `Checksum Verification Warning / Modified files` | Tracked files were modified, added, or deleted after `checksums.json` was generated. | Inspect the listed files. If your edits are intentional, run `python3 -m methods.integrity --generate` and verify with `--verify`. |
+| `ModuleNotFoundError: No module named 'PyQt6'` (or `pyqtgraph` / `numpy`) | Launched with a Python environment missing the 3 required dependencies. | Run `./install.sh` (Linux/macOS) or `install.bat` (Windows), or `pip install PyQt6 pyqtgraph numpy`. |
+| `Could not load the Qt platform plugin "xcb"` or stale DPR warning on Linux | Missing X11/Wayland system libraries or mixed Wayland scaling. | Install `libxcb-cursor0` / `libegl1`, or launch with `QT_QPA_PLATFORM=xcb python3 main.py`. Use `QT_QPA_PLATFORM=offscreen` for headless testing. |
+| `Phasing orbit perigee enters atmosphere` / `rb <= max(r1, r2)` / `r <= 6378.1 km` | Invalid orbital geometry (altitude entered instead of geocentric radius, or phasing catch-up too aggressive for 1 revolution). | Enter geocentric radii (`6378 + altitude`). Increase **Periods** (3–6 revs) for low-LEO phasing, and ensure `rb > max(r1, r2)` for Bi-Elliptic transfers. |
+| `Invalid TLE` or drifted groundtrack in Live Satellite | Truncated/malformed TLE lines or an outdated TLE epoch. | Paste both full 69-character lines starting with `1 ` and `2 `, click **Track TLE**, then click **Sync UTC Now**. |
+| `SARIMA requires 7 integers` or Manual CSV parse failure | Incomplete SARIMA parameters, non-numeric CSV values, wrong column index, or series shorter than `2 × Seasonality`. | Provide 7 comma-separated integers (e.g. `2, 1, 0, 1, 1, 0, 12`). Keep Date in Column 1, select Column ≥ 2, and set Seasonality ≤ half the dataset length. |
+| `Unable to fetch live events right now` | Offline network, firewall/proxy blocking `seasky.org`, or remote timeout. | Cached events load automatically from `temp/astro_events_cache.json`. Click **Refresh** when back online. |
+| `Please click Plot first` (on Paper) or blank Earth background | Clicking **Paper** before generating a plot, or missing `paints/earth.jpg`. | Click **Plot** first to capture the visualization, and verify `paints/earth.jpg` is present in `paints/`. |
+
+---
+
+*Star-Light v2.0.0 — Islam Reda Ahmed & Rahma Ashraf Khalil (MIT License)*

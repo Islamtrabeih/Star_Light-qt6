@@ -6,7 +6,7 @@ import os
 from datetime import datetime
 import numpy as np
 
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets, sip
 import pyqtgraph as pg
 import pyqtgraph.exporters
 
@@ -137,6 +137,13 @@ def mount_graph_in_frame(frame: QtWidgets.QWidget, graph_widget: QtWidgets.QWidg
                     old_w.stop_animation()
                 except Exception:
                     pass
+            proxy = getattr(old_w, "_crosshair_proxy", None)
+            if proxy is not None:
+                try:
+                    proxy.disconnect()
+                except Exception:
+                    pass
+                old_w._crosshair_proxy = None
             old_w.setParent(None)
             old_w.deleteLater()
 
@@ -269,22 +276,38 @@ def _attach_crosshair(plot_item, container: GraphContainer, is_datetime: bool, d
     plot_item.addItem(hline, ignoreBounds=True)
 
     def _on_move(evt):
-        pos = evt[0]
-        if plot_item.sceneBoundingRect().contains(pos):
-            pt = plot_item.vb.mapSceneToView(pos)
-            vline.setPos(pt.x())
-            hline.setPos(pt.y())
-            if is_datetime:
-                try:
-                    x_str = datetime.fromtimestamp(pt.x()).strftime("%Y-%m-%d")
-                except (ValueError, OSError, OverflowError):
-                    x_str = f"{pt.x():.2f}"
-            else:
-                x_str = f"{pt.x():.4g}"
-            container.coord_label.setText(f"  [{x_str}  |  {pt.y():.4g}]")
+        if sip.isdeleted(plot_item) or sip.isdeleted(container):
+            return
+        try:
+            pos = evt[0]
+            if plot_item.sceneBoundingRect().contains(pos):
+                pt = plot_item.vb.mapSceneToView(pos)
+                if not sip.isdeleted(vline):
+                    vline.setPos(pt.x())
+                if not sip.isdeleted(hline):
+                    hline.setPos(pt.y())
+                if is_datetime:
+                    try:
+                        x_str = datetime.fromtimestamp(pt.x()).strftime("%Y-%m-%d")
+                    except (ValueError, OSError, OverflowError):
+                        x_str = f"{pt.x():.2f}"
+                else:
+                    x_str = f"{pt.x():.4g}"
+                if not sip.isdeleted(container.coord_label):
+                    container.coord_label.setText(f"  [{x_str}  |  {pt.y():.4g}]")
+        except RuntimeError:
+            return
 
     proxy = pg.SignalProxy(plot_item.scene().sigMouseMoved, rateLimit=45, slot=_on_move)
     container._crosshair_proxy = proxy
+
+    def _cleanup_proxy(_obj=None):
+        try:
+            proxy.disconnect()
+        except Exception:
+            pass
+
+    container.destroyed.connect(_cleanup_proxy)
 
 
 def _finalize_output(widget: GraphContainer, out: str, name: str):

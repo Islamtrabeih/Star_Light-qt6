@@ -207,10 +207,14 @@ class SolarActivity(QtWidgets.QWidget):
         self.solar_webengine_layout.addWidget(placeholder)
         self.Solar_main_layout.addWidget(self.solar_visio_frame, 3, 1, 1, 2)
 
-        # --- Recommendations Panel (+1/3 wider: ~415px) ---
-        self.solar_sat_frame = QtWidgets.QGroupBox("Recommendations & Summary", self)
-        self.solar_sat_frame.setMinimumWidth(380)
+        # --- Recommendations Panel (+1/3 wider, flush right in fullscreen) ---
+        self.solar_sat_frame = QtWidgets.QGroupBox("Recommendations && Summary", self)
+        self.solar_sat_frame.setMinimumWidth(390)
         self.solar_sat_frame.setMaximumWidth(440)
+        self.solar_sat_frame.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Preferred,
+            QtWidgets.QSizePolicy.Policy.Expanding,
+        )
         self.solarsat_frame_lay = QtWidgets.QVBoxLayout(self.solar_sat_frame)
         self.solarsatellite = QtWidgets.QComboBox(self)
         self.solarsatellite.addItems([
@@ -230,12 +234,13 @@ class SolarActivity(QtWidgets.QWidget):
 
         self.Solar_main_layout.setRowStretch(3, 1)
         self.Solar_main_layout.setColumnStretch(0, 0)
-        self.Solar_main_layout.setColumnStretch(1, 3)
-        self.Solar_main_layout.setColumnStretch(2, 3)
-        self.Solar_main_layout.setColumnStretch(3, 3)
+        self.Solar_main_layout.setColumnStretch(1, 1)
+        self.Solar_main_layout.setColumnStretch(2, 1)
+        self.Solar_main_layout.setColumnStretch(3, 0)
 
         # Signals
         self.solar_prop_ls.currentIndexChanged.connect(self._on_prop_change)
+        self.solarsatellite.currentIndexChanged.connect(self._update_satellite_recommendation)
         self.solar_result_butt.clicked.connect(lambda: self._run_action("result"))
         self.solar_plot.clicked.connect(lambda: self._run_action("plot"))
         self.solar_save.clicked.connect(lambda: self._run_action("paper"))
@@ -253,6 +258,57 @@ class SolarActivity(QtWidgets.QWidget):
         self.solar_results.clear()
         self.solar_plots.clear()
         self.solar_report.clear()
+
+    def _update_satellite_recommendation(self):
+        sat = self.solarsatellite.currentText()
+        base_report = self.solar_report[-1] if self.solar_report else ""
+        if sat == "Select Satellite Class":
+            self.stext.setText(base_report)
+            return
+
+        prop = self.solar_prop_ls.currentText()
+        obs_txt = self.solar_output.text().split()[0] if self.solar_output.text().strip() else ""
+        try:
+            obs_val = float(obs_txt)
+        except ValueError:
+            obs_val = None
+
+        profiles = {
+            "Femto (0.001 m^2, <0.1 kg)": ("Very High drag & SEU sensitivity", "Minimal shielding (<1 mm Al); use latch-up protection and redundant watchdogs."),
+            "Nano/Pico (0.01:0.04 m^2, ~1:10 kg)": ("High drag & radiation sensitivity", "Use rad-tolerant COTS MCUs, EDAC memory, and 1.5–2 mm Al chassis shielding."),
+            "Micro (0.25 m^2, 10~100 kg)": ("Moderate-High space-weather sensitivity", "Budget 15–20% solar-array EOL margin and automated safe-mode triggers."),
+            "Mini (1 m^2, 100~500 kg)": ("Moderate space-weather sensitivity", "Apply 3–4 mm Al equivalent shielding, triple-junction cells, and star-tracker baffling."),
+            "Small (>500 kg)": ("Moderate resilience", "Redundant flight computers, active thermal control, and drag make-up propellant margin."),
+            "Medium (500~1000 kg)": ("High resilience", "Rad-hardened avionics, deep-dielectric charging mitigation, and CME safe-hold logic."),
+            "Large (>1000 kg)": ("Mission-critical resilience", "Full rad-hard architecture, redundant power buses, and operational storm forecasting."),
+        }
+        sens, design = profiles.get(sat, ("Standard", "Follow standard space-weather design practices."))
+
+        regime = "Nominal Solar Activity"
+        if prop == "SSN" and obs_val is not None:
+            regime = "Solar Maximum (High Thermospheric Expansion & Drag)" if obs_val > 110 else (
+                "Moderate Solar Cycle" if obs_val > 45 else "Solar Minimum (Low Drag, Higher GCR Flux)"
+            )
+        elif prop == "F10.7" and obs_val is not None:
+            regime = "High EUV Heating (F10.7 > 150 sfu)" if obs_val > 150 else (
+                "Moderate EUV (100–150 sfu)" if obs_val > 100 else "Quiet Sun (F10.7 ≤ 100 sfu)"
+            )
+        elif prop == "CME":
+            regime = "Coronal Mass Ejection / Geomagnetic Storm Exposure"
+        elif prop == "Irradiance":
+            regime = "Total Solar Irradiance / Thermal Power Budget Regime"
+
+        rec = (
+            f"=== Solar Space-Weather Recommendation ===\n"
+            f"Spacecraft Class: {sat}\n"
+            f"Active Metric:    {prop}" + (f" ({obs_val:.4g})" if obs_val is not None else "") + "\n"
+            f"Regime:           {regime}\n"
+            f"Sensitivity:      {sens}\n"
+            f"Engineering Guidance:\n"
+            f"- {design}\n"
+            f"- Monitor F10.7 & geomagnetic storms to anticipate LEO drag spikes and surface charging."
+        )
+        self.stext.setText((base_report + "\n\n" + rec).strip() if base_report else rec)
 
     def _on_prop_change(self):
         txt = self.solar_prop_ls.currentText()
@@ -363,7 +419,7 @@ class SolarActivity(QtWidgets.QWidget):
                         self.solar_report.append(sort["report"])
                     suffix = " (Cached)" if cached else ""
                     self.solar_output.setText(f"{sort['observation']:.6g}{suffix}")
-                    self.stext.setText(sort.get("report") or "")
+                    self._update_satellite_recommendation()
                     self.current_table = [
                         True,
                         [sort["date"], sort["data"]],
